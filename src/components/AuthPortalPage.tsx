@@ -121,14 +121,7 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
       await onAuthenticated();
       if (!oauthParams) onDone();
     } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        setError(
-          'Email/Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password). Google Sign-In works immediately below.'
-        );
-      } else {
-        setError(err instanceof Error ? err.message : 'Authentication failed.');
-      }
+      setError(formatFirebaseAuthError(err));
     } finally {
       setBusy(false);
     }
@@ -151,7 +144,7 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
       await onAuthenticated();
       if (!oauthParams) onDone();
     } catch (err: any) {
-      setError(err instanceof Error ? err.message : 'Google authentication failed.');
+      setError(formatFirebaseAuthError(err));
     } finally {
       setBusy(false);
     }
@@ -456,3 +449,23 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
     </main>
   );
 };
+
+function formatFirebaseAuthError(err: any): string {
+  const code = err?.code || '';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'your-domain.com';
+
+  if (code === 'auth/unauthorized-domain') {
+    return `Domain "${hostname}" is not authorized in Firebase yet. Open Firebase Console -> Authentication -> Settings -> Authorized domains -> Add domain "${hostname}".`;
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password). Google Sign-In works immediately.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Browser blocked the Google Sign-In popup. Allow popups for this site and try again.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google Sign-In popup was closed before finishing.';
+  }
+  return err instanceof Error ? err.message : 'Authentication failed.';
+}
+

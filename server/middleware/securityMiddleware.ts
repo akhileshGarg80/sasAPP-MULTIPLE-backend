@@ -15,12 +15,29 @@ export const securityHeadersMiddleware = helmet({
 });
 
 export function createCorsMiddleware() {
-  return cors({
-    origin: async (origin, callback) => {
-      if (!origin) {
-        callback(null, true);
+  return cors(async (req, callback) => {
+    const origin = req.headers.origin;
+    if (!origin) {
+      callback(null, { origin: true, credentials: true });
+      return;
+    }
+
+    try {
+      const originUrl = new URL(origin);
+      const forwardedHost = (req.headers['x-forwarded-host'] as string) || (req.headers.host as string) || '';
+      const requestHost = forwardedHost.split(',')[0].trim();
+
+      // Always allow same-origin requests on any deployed domain (Render, Cloud Run, custom domain)
+      if (requestHost && originUrl.host === requestHost) {
+        callback(null, {
+          origin: true,
+          credentials: true,
+          methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+          allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Requested-With'],
+        });
         return;
       }
+
       const registeredOrigins = await dataStore.listAllCorsOrigins();
       const allowlist = new Set<string>([
         env.appUrl,
@@ -31,21 +48,25 @@ export function createCorsMiddleware() {
       ]);
 
       try {
-        const appHost = new URL(env.appUrl).origin;
-        allowlist.add(appHost);
+        allowlist.add(new URL(env.appUrl).origin);
       } catch {
         // Ignore malformed APP_URL
       }
 
       if (allowlist.has(origin) || origin.endsWith('.run.app')) {
-        callback(null, true);
+        callback(null, {
+          origin: true,
+          credentials: true,
+          methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+          allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Requested-With'],
+        });
         return;
       }
+
       callback(new Error(`Origin ${origin} is not on the CORS allowlist.`));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Requested-With'],
+    } catch {
+      callback(new Error('Invalid Origin header.'));
+    }
   });
 }
 

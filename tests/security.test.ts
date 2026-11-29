@@ -93,4 +93,21 @@ describe('Platform Security & Validation Tests', () => {
     expect(openapiRes.body.openapi).toBe('3.1.0');
     expect(openapiRes.body.paths['/api/v1/oauth/token']).toBeDefined();
   });
+
+  it('allows same-origin Render requests and registered external application origins via CORS', async () => {
+    const sameOriginRes = await request(app)
+      .get('/api/v1/health')
+      .set('Host', 'sasapp-multiple-backend.onrender.com')
+      .set('Origin', 'https://sasapp-multiple-backend.onrender.com');
+    expect(sameOriginRes.status).toBe(200);
+    expect(sameOriginRes.headers['access-control-allow-origin']).toBe(
+      'https://sasapp-multiple-backend.onrender.com'
+    );
+
+    const externalRes = await request(app)
+      .options('/api/v1/oauth/token')
+      .set('Origin', 'https://mywebsite.example.com');
+    expect(externalRes.status).toBe(204);
+    expect(externalRes.headers['access-control-allow-origin']).toBe('https://mywebsite.example.com');
+  });
 });

@@ -32,6 +32,28 @@ export function sanitizeApplicationForClient(app: ApplicationRecord) {
   };
 }
 
+function deriveCorsOrigins(
+  websiteUrl: string,
+  redirectUris: string[],
+  explicitCors: string[] = []
+): string[] {
+  const origins = new Set<string>();
+  const addOrigin = (raw: string) => {
+    try {
+      const u = new URL(raw);
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        origins.add(u.origin);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  };
+  addOrigin(websiteUrl);
+  redirectUris.forEach(addOrigin);
+  explicitCors.forEach(addOrigin);
+  return Array.from(origins);
+}
+
 export async function createDeveloperApplication(input: {
   ownerUid: string;
   name: string;
@@ -55,8 +77,7 @@ export async function createDeveloperApplication(input: {
   const rawSecret = `cs_live_${crypto.randomBytes(24).toString('base64url')}`;
   const now = new Date().toISOString();
 
-  const origin = new URL(input.websiteUrl).origin;
-  const corsOrigins = Array.from(new Set([...(input.corsOrigins || []), origin]));
+  const corsOrigins = deriveCorsOrigins(input.websiteUrl, input.redirectUris, input.corsOrigins);
 
   const app: ApplicationRecord = {
     appId,
@@ -116,14 +137,29 @@ export async function updateDeveloperApplication(
       }
     }
   }
+  if (updates.corsOrigins) {
+    for (const origin of updates.corsOrigins) {
+      if (!isValidHttpUrl(origin)) {
+        throw Object.assign(new Error(`Invalid CORS origin: ${origin}`), { statusCode: 400 });
+      }
+    }
+  }
+
+  const nextWebsiteUrl = updates.websiteUrl?.trim() || app.websiteUrl;
+  const nextRedirectUris = updates.redirectUris || app.redirectUris;
+  const nextCorsOrigins = deriveCorsOrigins(
+    nextWebsiteUrl,
+    nextRedirectUris,
+    updates.corsOrigins !== undefined ? updates.corsOrigins : app.corsOrigins
+  );
 
   const updated: ApplicationRecord = {
     ...app,
     name: updates.name?.trim() || app.name,
     description: updates.description !== undefined ? updates.description.trim() : app.description,
-    websiteUrl: updates.websiteUrl?.trim() || app.websiteUrl,
-    redirectUris: updates.redirectUris || app.redirectUris,
-    corsOrigins: updates.corsOrigins || app.corsOrigins,
+    websiteUrl: nextWebsiteUrl,
+    redirectUris: nextRedirectUris,
+    corsOrigins: nextCorsOrigins,
     authProviders: updates.authProviders || app.authProviders,
     updatedAt: new Date().toISOString(),
   };

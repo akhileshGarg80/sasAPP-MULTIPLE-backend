@@ -33,17 +33,21 @@ export default function App() {
   const [callbackCode, setCallbackCode] = useState<string | null>(null);
   const [callbackState, setCallbackState] = useState<string | null>(null);
   const [playgroundClientId, setPlaygroundClientId] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const syncCurrentUser = useCallback(async () => {
     if (!auth.currentUser) {
       setUser(null);
+      setSyncError(null);
       return;
     }
     try {
       const res = await platformApi.syncSession();
       setUser(res.user);
-    } catch {
+      setSyncError(null);
+    } catch (err) {
       setUser(null);
+      setSyncError(err instanceof Error ? err.message : 'Unable to sync session with backend.');
     }
   }, []);
 
@@ -119,6 +123,21 @@ export default function App() {
     <ErrorBoundary>
       <div className="min-h-screen bg-slate-50 text-slate-900">
         <TopNav activeTab={activeTab} onNavigate={handleNavigate} user={user} />
+
+        {syncError && (
+          <div className="max-w-7xl mx-auto px-6 pt-4">
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center justify-between gap-4">
+              <span>Session sync issue: {syncError}</span>
+              <button
+                type="button"
+                onClick={() => setSyncError(null)}
+                className="font-medium underline cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         {!authReady ? (
           <div className="max-w-7xl mx-auto px-6 py-16 text-sm text-slate-500">

@@ -104,6 +104,7 @@ export const platformApi = {
       description?: string;
       websiteUrl?: string;
       redirectUris?: string[];
+      corsOrigins?: string[];
     }
   ) =>
     apiRequest<{ application: DeveloperApplication }>(

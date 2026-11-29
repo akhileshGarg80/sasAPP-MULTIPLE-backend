@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Key, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
+import { Code2, Copy, Download, Key, Pencil, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
 import { platformApi } from '../lib/api.ts';
+import { buildStandaloneHtmlDemo } from '../lib/demoHtmlGenerator.ts';
 import type {
   AuditLogRecord,
   DeveloperApiKey,
@@ -39,6 +40,16 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [websiteUrl, setWebsiteUrl] = useState('https://mywebsite.example.com');
   const [redirectUri, setRedirectUri] = useState(`${window.location.origin}/oauth/callback`);
   const [appDesc, setAppDesc] = useState('');
+
+  // Edit App URLs & CORS form
+  const [editingAppId, setEditingAppId] = useState<string | null>(null);
+  const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
+  const [editRedirectUris, setEditRedirectUris] = useState('');
+  const [editCorsOrigins, setEditCorsOrigins] = useState('');
+
+  // Demo HTML modal/panel
+  const [demoClientId, setDemoClientId] = useState<string | null>(null);
+  const [demoAuthServer, setDemoAuthServer] = useState(window.location.origin);
 
   // Create API Key form
   const [showCreateKey, setShowCreateKey] = useState(false);
@@ -135,6 +146,46 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to revoke application.');
     }
+  };
+
+  const startEditingApp = (app: DeveloperApplication) => {
+    setEditingAppId(app.appId);
+    setEditWebsiteUrl(app.websiteUrl);
+    setEditRedirectUris(app.redirectUris.join(', '));
+    setEditCorsOrigins(app.corsOrigins.join(', '));
+  };
+
+  const handleSaveAppUrls = async (e: React.FormEvent, appId: string) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await platformApi.updateApplication(appId, {
+        websiteUrl: editWebsiteUrl.trim(),
+        redirectUris: editRedirectUris
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        corsOrigins: editCorsOrigins
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setEditingAppId(null);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update application URLs.');
+    }
+  };
+
+  const handleDownloadDemoHtml = (clientId: string) => {
+    const html = buildStandaloneHtmlDemo(demoAuthServer, clientId);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vanguard-auth-demo-${clientId}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleCreateKey = async (e: React.FormEvent) => {
@@ -442,16 +493,40 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
 
                     <div className="flex flex-wrap items-center gap-2">
                       {app.status === 'active' && (
-                        <button
-                          type="button"
-                          onClick={() => onLaunchPlaygroundWithClient(app.clientId)}
-                          className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer whitespace-nowrap"
-                        >
-                          Test OAuth Flow
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onLaunchPlaygroundWithClient(app.clientId)}
+                            className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            Test OAuth Flow
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDemoClientId((prev) => (prev === app.clientId ? null : app.clientId))
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            <Code2 className="w-3 h-3" />
+                            <span>Demo HTML</span>
+                          </button>
+                        </>
                       )}
                       {!app.isSystemSandbox && app.status === 'active' && (
                         <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              editingAppId === app.appId
+                                ? setEditingAppId(null)
+                                : startEditingApp(app)
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit Frontend URLs</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleRotateSecret(app.appId, app.name)}
@@ -492,8 +567,10 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500 mb-1">Client Secret Prefix</div>
-                      <div className="font-mono text-slate-700">{app.clientSecretPrefix}</div>
+                      <div className="text-slate-500 mb-1">Allowed CORS Origins</div>
+                      <div className="font-mono text-slate-700 truncate" title={app.corsOrigins.join(', ')}>
+                        {app.corsOrigins.join(', ') || 'Derived from Website URL'}
+                      </div>
                     </div>
                     <div>
                       <div className="text-slate-500 mb-1">Allowed Redirect URIs</div>
@@ -502,6 +579,123 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {editingAppId === app.appId && (
+                    <form
+                      onSubmit={(e) => handleSaveAppUrls(e, app.appId)}
+                      className="border-t border-slate-200 pt-4 space-y-3"
+                    >
+                      <div className="text-xs font-semibold text-slate-900">
+                        Connect External Frontend URL &amp; Callback URIs
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-600 mb-1">
+                            Frontend Website URL
+                          </label>
+                          <input
+                            type="url"
+                            required
+                            value={editWebsiteUrl}
+                            onChange={(e) => setEditWebsiteUrl(e.target.value)}
+                            placeholder="https://my-html-site.netlify.app"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-600 mb-1">
+                            Extra CORS Origins (comma-separated)
+                          </label>
+                          <input
+                            type="text"
+                            value={editCorsOrigins}
+                            onChange={(e) => setEditCorsOrigins(e.target.value)}
+                            placeholder="https://my-html-site.netlify.app"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs text-slate-600 mb-1">
+                            Allowed Redirect / Callback URIs (comma-separated, exact URL of your HTML page)
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={editRedirectUris}
+                            onChange={(e) => setEditRedirectUris(e.target.value)}
+                            placeholder="https://my-html-site.netlify.app/demo.html, http://localhost:5500/demo.html"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+                        >
+                          Save Frontend Connection
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingAppId(null)}
+                          className="px-3 py-1.5 text-xs font-medium text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {demoClientId === app.clientId && (
+                    <div className="border-t border-slate-200 pt-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">
+                            Standalone External HTML Client (Ready to Deploy Anywhere)
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            Deploy this HTML file anywhere, then add its exact URL to Allowed Redirect URIs above.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyValue(
+                                `html-${app.clientId}`,
+                                buildStandaloneHtmlDemo(demoAuthServer, app.clientId)
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>
+                              {copiedFlag === `html-${app.clientId}` ? 'Copied HTML' : 'Copy HTML'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDemoHtml(app.clientId)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download .html</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-600 mb-1">
+                          Auth Server Base URL
+                        </label>
+                        <input
+                          type="url"
+                          value={demoAuthServer}
+                          onChange={(e) => setDemoAuthServer(e.target.value)}
+                          className="w-full max-w-md px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

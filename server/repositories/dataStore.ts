@@ -180,10 +180,15 @@ class PlatformDataStore {
       clientSecretPrefix: 'cs_pub_',
       redirectUris: [
         `${env.appUrl}/oauth/callback`,
+        'https://sasapp-multiple-backend.onrender.com/oauth/callback',
         'http://localhost:3000/oauth/callback',
         'https://mywebsite.example.com/auth/callback',
       ],
-      corsOrigins: [env.appUrl, 'http://localhost:3000'],
+      corsOrigins: [
+        env.appUrl,
+        'https://sasapp-multiple-backend.onrender.com',
+        'http://localhost:3000',
+      ],
       scopes: ['openid', 'profile', 'email'],
       authProviders: { emailPassword: true, google: true },
       tokenTtlSeconds: 3600,
@@ -288,13 +293,28 @@ class PlatformDataStore {
   }
 
   async listAllCorsOrigins(): Promise<string[]> {
+    const collect = (apps: Array<{ websiteUrl?: string; redirectUris?: string[]; corsOrigins?: string[] }>) => {
+      const set = new Set<string>();
+      for (const a of apps) {
+        for (const raw of [a.websiteUrl, ...(a.redirectUris || []), ...(a.corsOrigins || [])]) {
+          if (!raw) continue;
+          try {
+            const u = new URL(raw);
+            set.add(u.origin);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return Array.from(set);
+    };
     if (this.useMongo) {
-      const docs = await ApplicationModel.find({ status: 'active' }).select('corsOrigins').lean();
-      return docs.flatMap((d) => (Array.isArray(d.corsOrigins) ? d.corsOrigins : []));
+      const docs = await ApplicationModel.find({ status: 'active' })
+        .select('websiteUrl redirectUris corsOrigins')
+        .lean();
+      return collect(docs);
     }
-    return Array.from(this.applications.values())
-      .filter((a) => a.status === 'active')
-      .flatMap((a) => a.corsOrigins);
+    return collect(Array.from(this.applications.values()).filter((a) => a.status === 'active'));
   }
 
   async deleteApplication(appId: string): Promise<boolean> {
