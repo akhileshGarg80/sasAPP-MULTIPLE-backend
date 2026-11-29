@@ -88,6 +88,7 @@ const createAppSchema = z.object({
   description: z.string().max(300).optional(),
   websiteUrl: z.string().url().max(500).optional().or(z.literal('')),
   redirectUris: z.array(z.string().url().max(500)).max(10).optional(),
+  allowAnyRedirectUri: z.boolean().optional(),
   corsOrigins: z.array(z.string().url().max(500)).max(10).optional(),
   authProviders: z
     .object({

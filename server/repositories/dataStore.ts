@@ -44,6 +44,7 @@ export interface ApplicationRecord {
   clientSecretHash: string;
   clientSecretPrefix: string;
   redirectUris: string[];
+  allowAnyRedirectUri?: boolean;
   corsOrigins: string[];
   scopes: string[];
   authProviders: {
@@ -682,6 +683,7 @@ class PlatformDataStore {
       clientSecretHash: String(doc.clientSecretHash),
       clientSecretPrefix: String(doc.clientSecretPrefix),
       redirectUris: Array.isArray(doc.redirectUris) ? doc.redirectUris.map(String) : [],
+      allowAnyRedirectUri: Boolean(doc.allowAnyRedirectUri),
       corsOrigins: Array.isArray(doc.corsOrigins) ? doc.corsOrigins.map(String) : [],
       scopes: Array.isArray(doc.scopes) ? doc.scopes.map(String) : ['openid', 'profile', 'email'],
       authProviders: {

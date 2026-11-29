@@ -90,6 +90,7 @@ export const platformApi = {
     description?: string;
     websiteUrl?: string;
     redirectUris?: string[];
+    allowAnyRedirectUri?: boolean;
     authProviders?: { emailPassword: boolean; google: boolean };
   }) =>
     apiRequest<{ application: DeveloperApplication; clientSecret: string }>('/api/v1/applications', {
@@ -104,6 +105,7 @@ export const platformApi = {
       description?: string;
       websiteUrl?: string;
       redirectUris?: string[];
+      allowAnyRedirectUri?: boolean;
       corsOrigins?: string[];
     }
   ) =>

@@ -42,6 +42,7 @@ export async function getOAuthClientMetadata(req: Request, res: Response): Promi
     description: app.description,
     websiteUrl: app.websiteUrl,
     redirectUris: app.redirectUris,
+    allowAnyRedirectUri: Boolean(app.allowAnyRedirectUri),
     scopes: app.scopes,
     authProviders: app.authProviders,
   });

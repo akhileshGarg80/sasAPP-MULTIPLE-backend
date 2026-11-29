@@ -91,6 +91,15 @@ export function isRedirectUriAllowed(registeredUris: string[], requestedUri: str
   }
 }
 
+export function isValidHttpRedirectUri(uri: string): boolean {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export async function createAuthorizationCode(params: {
   app: ApplicationRecord;
   user: UserProfileRecord;
@@ -101,7 +110,19 @@ export async function createAuthorizationCode(params: {
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain' | '';
 }): Promise<string> {
-  if (!isRedirectUriAllowed(params.app.redirectUris, params.redirectUri)) {
+  if (!isValidHttpRedirectUri(params.redirectUri)) {
+    throw Object.assign(new Error('redirect_uri must be a valid http or https URL.'), {
+      statusCode: 400,
+    });
+  }
+  if (params.app.allowAnyRedirectUri) {
+    if (!params.codeChallenge) {
+      throw Object.assign(
+        new Error('PKCE code_challenge is required when dynamic redirect mode is enabled.'),
+        { statusCode: 400 }
+      );
+    }
+  } else if (!isRedirectUriAllowed(params.app.redirectUris, params.redirectUri)) {
     throw Object.assign(new Error('redirect_uri is not registered for this application.'), {
       statusCode: 400,
     });

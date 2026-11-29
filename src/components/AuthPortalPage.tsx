@@ -65,7 +65,12 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
     platformApi
       .getOAuthClient(oauthParams.client_id)
       .then((meta) => {
-        if (!isRedirectUriAllowedFrontend(meta.redirectUris, oauthParams.redirect_uri)) {
+        const isHttp = isHttpUrlFrontend(oauthParams.redirect_uri);
+        const allowed =
+          isHttp &&
+          (meta.allowAnyRedirectUri ||
+            isRedirectUriAllowedFrontend(meta.redirectUris, oauthParams.redirect_uri));
+        if (!allowed) {
           setMismatchMeta(meta);
           setClientMeta(null);
           setClientError(
@@ -232,10 +237,17 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
               {clientMeta ? `Authorize ${clientMeta.name}` : 'Authorization Request'}
             </h1>
             {clientMeta && (
-              <p className="text-sm text-slate-600">
-                <span className="font-mono text-xs text-slate-500">{clientMeta.websiteUrl}</span> wants to
-                verify your identity.
-              </p>
+              <div className="space-y-1">
+                <p className="text-sm text-slate-600">
+                  <span className="font-mono text-xs text-slate-500">
+                    {clientMeta.websiteUrl || clientMeta.clientId}
+                  </span>{' '}
+                  wants to verify your identity.
+                </p>
+                <p className="text-xs text-slate-500 font-mono break-all">
+                  Return URL: {oauthParams.redirect_uri}
+                </p>
+              </div>
             )}
           </div>
 
@@ -547,6 +559,15 @@ function formatFirebaseAuthError(err: any): string {
     return 'Google Sign-In popup was closed before finishing.';
   }
   return err instanceof Error ? err.message : 'Authentication failed.';
+}
+
+function isHttpUrlFrontend(uri: string): boolean {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 function isRedirectUriAllowedFrontend(registeredUris: string[], requestedUri: string): boolean {

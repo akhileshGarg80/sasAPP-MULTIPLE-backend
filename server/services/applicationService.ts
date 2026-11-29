@@ -21,6 +21,7 @@ export function sanitizeApplicationForClient(app: ApplicationRecord) {
     clientId: app.clientId,
     clientSecretPrefix: app.clientSecretPrefix,
     redirectUris: app.redirectUris,
+    allowAnyRedirectUri: Boolean(app.allowAnyRedirectUri),
     corsOrigins: app.corsOrigins,
     scopes: app.scopes,
     authProviders: app.authProviders,
@@ -60,6 +61,7 @@ export async function createDeveloperApplication(input: {
   description?: string;
   websiteUrl?: string;
   redirectUris?: string[];
+  allowAnyRedirectUri?: boolean;
   corsOrigins?: string[];
   authProviders?: { emailPassword: boolean; google: boolean };
 }) {
@@ -73,6 +75,11 @@ export async function createDeveloperApplication(input: {
       throw Object.assign(new Error(`Invalid redirect URI: ${uri}`), { statusCode: 400 });
     }
   }
+
+  const allowAnyRedirectUri =
+    input.allowAnyRedirectUri !== undefined
+      ? Boolean(input.allowAnyRedirectUri)
+      : cleanRedirectUris.length === 0;
 
   const appId = `app_${crypto.randomBytes(8).toString('hex')}`;
   const clientId = `cid_${crypto.randomBytes(12).toString('hex')}`;
@@ -91,6 +98,7 @@ export async function createDeveloperApplication(input: {
     clientSecretHash: hashSecret(rawSecret),
     clientSecretPrefix: rawSecret.slice(0, 14) + '...',
     redirectUris: cleanRedirectUris,
+    allowAnyRedirectUri,
     corsOrigins,
     scopes: ['openid', 'profile', 'email'],
     authProviders: input.authProviders || { emailPassword: true, google: true },
@@ -116,6 +124,7 @@ export async function updateDeveloperApplication(
     description?: string;
     websiteUrl?: string;
     redirectUris?: string[];
+    allowAnyRedirectUri?: boolean;
     corsOrigins?: string[];
     authProviders?: { emailPassword: boolean; google: boolean };
   }
@@ -149,6 +158,12 @@ export async function updateDeveloperApplication(
 
   const nextWebsiteUrl = updates.websiteUrl !== undefined ? updates.websiteUrl.trim() : app.websiteUrl;
   const nextRedirectUris = updates.redirectUris || app.redirectUris;
+  const nextAllowAny =
+    updates.allowAnyRedirectUri !== undefined
+      ? updates.allowAnyRedirectUri
+      : updates.redirectUris && updates.redirectUris.length > 0
+        ? false
+        : Boolean(app.allowAnyRedirectUri);
   const nextCorsOrigins = deriveCorsOrigins(
     nextWebsiteUrl,
     nextRedirectUris,
@@ -161,6 +176,7 @@ export async function updateDeveloperApplication(
     description: updates.description !== undefined ? updates.description.trim() : app.description,
     websiteUrl: nextWebsiteUrl,
     redirectUris: nextRedirectUris,
+    allowAnyRedirectUri: nextAllowAny,
     corsOrigins: nextCorsOrigins,
     authProviders: updates.authProviders || app.authProviders,
     updatedAt: new Date().toISOString(),

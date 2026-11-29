@@ -31,6 +31,7 @@ const ApplicationSchema = new Schema(
     clientSecretHash: { type: String, required: true },
     clientSecretPrefix: { type: String, required: true },
     redirectUris: { type: [String], default: [] },
+    allowAnyRedirectUri: { type: Boolean, default: false },
     corsOrigins: { type: [String], default: [] },
     scopes: { type: [String], default: ['openid', 'profile', 'email'] },
     authProviders: {

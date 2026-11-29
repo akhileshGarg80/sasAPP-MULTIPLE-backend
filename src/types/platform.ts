@@ -24,6 +24,7 @@ export interface DeveloperApplication {
   clientId: string;
   clientSecretPrefix: string;
   redirectUris: string[];
+  allowAnyRedirectUri?: boolean;
   corsOrigins: string[];
   scopes: string[];
   authProviders: {
@@ -104,6 +105,7 @@ export interface OAuthClientMetadata {
   description: string;
   websiteUrl: string;
   redirectUris: string[];
+  allowAnyRedirectUri?: boolean;
   scopes: string[];
   authProviders: {
     emailPassword: boolean;

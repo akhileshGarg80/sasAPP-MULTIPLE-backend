@@ -180,4 +180,66 @@ describe('OAuth 2.0 / OpenID Connect Integration Tests', () => {
     expect(tokenRes.headers['access-control-allow-origin']).toBe('https://sds-kappa-nine.vercel.app');
     expect(tokenRes.body.access_token).toBeTruthy();
   });
+
+  it('supports immediate login and redirect back from any HTTP/HTTPS HTML URL when app is created with only a name (Dynamic PKCE Mode)', async () => {
+    const { createDeveloperApplication } = await import('../server/services/applicationService.ts');
+    const created = await createDeveloperApplication({
+      ownerUid: 'test_uid_oauth_01',
+      name: 'Zero Config HTML App',
+    });
+    expect(created.application.allowAnyRedirectUri).toBe(true);
+
+    const storedApp = await dataStore.findApplicationByClientId(created.application.clientId);
+    const user = await dataStore.findUserByUid('test_uid_oauth_01');
+    const codeVerifier = crypto.randomBytes(32).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    const dynamicVercelUrl = 'https://any-visitor-demo.vercel.app/';
+
+    // Without PKCE code_challenge, dynamic redirect must fail
+    await expect(
+      createAuthorizationCode({
+        app: storedApp!,
+        user: user!,
+        redirectUri: dynamicVercelUrl,
+        scope: 'openid',
+      })
+    ).rejects.toThrow('PKCE code_challenge is required');
+
+    // Non-HTTP schemes must always fail
+    await expect(
+      createAuthorizationCode({
+        app: storedApp!,
+        user: user!,
+        redirectUri: 'javascript:alert(1)',
+        scope: 'openid',
+        codeChallenge,
+        codeChallengeMethod: 'S256',
+      })
+    ).rejects.toThrow('valid http or https URL');
+
+    // Valid PKCE request succeeds for any deployed HTML URL and exchanges tokens via CORS
+    const code = await createAuthorizationCode({
+      app: storedApp!,
+      user: user!,
+      redirectUri: dynamicVercelUrl,
+      scope: 'openid profile email',
+      codeChallenge,
+      codeChallengeMethod: 'S256',
+    });
+
+    const tokenRes = await request(app)
+      .post('/api/v1/oauth/token')
+      .set('Origin', 'https://any-visitor-demo.vercel.app')
+      .send({
+        grant_type: 'authorization_code',
+        code,
+        client_id: created.application.clientId,
+        redirect_uri: dynamicVercelUrl,
+        code_verifier: codeVerifier,
+      });
+
+    expect(tokenRes.status).toBe(200);
+    expect(tokenRes.headers['access-control-allow-origin']).toBe('https://any-visitor-demo.vercel.app');
+    expect(tokenRes.body.id_token).toBeTruthy();
+  });
 });

@@ -84,7 +84,7 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
     function renderLoggedIn(userInfo, idClaims) {
       const statusBox = document.getElementById('status-box');
       statusBox.style.display = 'block';
-      statusBox.textContent = 'Signed in as ' + (userInfo.name || userInfo.email || 'User') + ' on ' + REDIRECT_URI;
+      statusBox.textContent = 'Login Successful! Signed in as ' + (userInfo.name || 'User') + ' (' + (userInfo.email || '') + ') on ' + REDIRECT_URI;
       document.getElementById('login-btn').style.display = 'none';
       document.getElementById('logout-btn').style.display = 'inline-block';
       document.getElementById('profile-box').style.display = 'block';

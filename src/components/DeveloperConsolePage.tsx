@@ -203,6 +203,18 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     }
   };
 
+  const handleToggleAllowAny = async (app: DeveloperApplication) => {
+    setError(null);
+    try {
+      await platformApi.updateApplication(app.appId, {
+        allowAnyRedirectUri: !app.allowAnyRedirectUri,
+      });
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to toggle redirect mode.');
+    }
+  };
+
   const handleDownloadDemoHtml = (clientId: string) => {
     const html = buildStandaloneHtmlDemo(demoAuthServer, clientId);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -451,7 +463,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                   />
                   <p className="mt-1 text-xs text-slate-500">
-                    Just enter an Application Name to get your ready-to-deploy HTML immediately. You can add your Vercel or localhost URL anytime after deploying.
+                    Leave blank to automatically enable Dynamic PKCE Mode — your generated HTML will work immediately on any URL (Vercel, Netlify, localhost) and redirect right back after login.
                   </p>
                 </div>
                 <div className="md:col-span-2">
@@ -614,9 +626,13 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500 mb-1">Allowed Redirect URIs</div>
+                      <div className="text-slate-500 mb-1">Redirect Mode / Allowlist</div>
                       <div className="font-mono text-slate-700 truncate" title={app.redirectUris.join(', ')}>
-                        {app.redirectUris.length > 0 ? app.redirectUris.join(', ') : 'Not connected yet — paste deployed URL below'}
+                        {app.allowAnyRedirectUri
+                          ? 'Any HTTP/HTTPS URL (Dynamic PKCE Mode)'
+                          : app.redirectUris.length > 0
+                            ? app.redirectUris.join(', ')
+                            : 'No URLs registered'}
                       </div>
                     </div>
                   </div>
@@ -633,7 +649,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                         onChange={(e) =>
                           setQuickUrlByApp((prev) => ({ ...prev, [app.appId]: e.target.value }))
                         }
-                        placeholder="Paste deployed HTML URL (e.g. https://sds-kappa-nine.vercel.app/ or http://localhost:5500/demo.html)"
+                        placeholder="Optional: lock to a specific URL (e.g. https://sds-kappa-nine.vercel.app/)"
                         className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
                       />
                       <button
@@ -641,6 +657,13 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                         className="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
                       >
                         Connect Deployed URL
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAllowAny(app)}
+                        className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-md cursor-pointer whitespace-nowrap"
+                      >
+                        {app.allowAnyRedirectUri ? 'Strict Allowlist' : 'Allow Any URL (PKCE)'}
                       </button>
                     </form>
                   )}
