@@ -11,21 +11,22 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
     .card { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
     h1 { font-size: 20px; margin: 0 0 8px; }
     p { font-size: 14px; color: #475569; line-height: 1.5; }
-    .meta { font-size: 12px; font-family: ui-monospace, monospace; background: #f1f5f9; padding: 10px 12px; border-radius: 8px; margin: 16px 0; word-break: break-all; }
+    .meta { font-size: 12px; font-family: ui-monospace, monospace; background: #f1f5f9; padding: 10px 12px; border-radius: 8px; margin: 16px 0; word-break: break-all; line-height: 1.6; }
     button { background: #2563eb; color: #fff; border: 0; padding: 10px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
     button.secondary { background: #0f172a; margin-left: 8px; }
     pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
     .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 13px; margin-top: 12px; }
+    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px; border-radius: 8px; font-size: 13px; margin-top: 16px; font-weight: 500; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>My External Website — Connected to VanguardAuth</h1>
-    <p>This standalone HTML file integrates your centralized authentication server using OAuth 2.0 Authorization Code + PKCE (S256).</p>
+    <p>Deploy this single HTML file anywhere (Vercel, Netlify, GitHub Pages, or localhost) without editing the code. It automatically uses the current page URL as its OAuth 2.0 callback.</p>
     <div class="meta">
       Auth Server: <strong>${cleanServer}</strong><br />
       Client ID: <strong>${clientId}</strong><br />
-      Redirect URI (add this exact URL in Developer Console): <strong id="current-uri"></strong>
+      Current Page URL (paste this in Dashboard): <strong id="current-uri"></strong>
     </div>
 
     <div id="actions">
@@ -34,6 +35,8 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
     </div>
 
     <div id="error-box" class="err" style="display:none;"></div>
+    <div id="status-box" class="ok" style="display:none;"></div>
+
     <div id="profile-box" style="display:none; margin-top: 20px;">
       <p><strong>Authenticated User Info (from /api/v1/oauth/userinfo):</strong></p>
       <pre id="userinfo-json"></pre>
@@ -46,7 +49,8 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
     const AUTH_SERVER = '${cleanServer}';
     const CLIENT_ID = '${clientId}';
     const REDIRECT_URI = window.location.origin + window.location.pathname;
-    document.getElementById('current-uri').textContent = REDIRECT_URI;
+    document.getElementById('current-uri').textContent =
+      window.location.protocol === 'file:' ? window.location.href : REDIRECT_URI;
 
     function base64Url(bytes) {
       let bin = '';
@@ -77,7 +81,26 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
       box.textContent = msg;
     }
 
+    function renderLoggedIn(userInfo, idClaims) {
+      const statusBox = document.getElementById('status-box');
+      statusBox.style.display = 'block';
+      statusBox.textContent = 'Signed in as ' + (userInfo.name || userInfo.email || 'User') + ' on ' + REDIRECT_URI;
+      document.getElementById('login-btn').style.display = 'none';
+      document.getElementById('logout-btn').style.display = 'inline-block';
+      document.getElementById('profile-box').style.display = 'block';
+      document.getElementById('userinfo-json').textContent = JSON.stringify(userInfo, null, 2);
+      document.getElementById('idtoken-json').textContent = JSON.stringify(idClaims, null, 2);
+    }
+
+    if (window.location.protocol === 'file:') {
+      showError('Please open this HTML file via an HTTP/HTTPS server (e.g. Live Server http://localhost:5500 or Vercel) instead of file://.');
+    }
+
     document.getElementById('login-btn').addEventListener('click', async () => {
+      if (window.location.protocol === 'file:') {
+        showError('OAuth redirects require http:// or https:// (use VS Code Live Server, npx serve, or Vercel).');
+        return;
+      }
       const verifier = randomString(32);
       const challenge = await sha256Challenge(verifier);
       const state = randomString(16);
@@ -111,11 +134,24 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
       window.location.replace(REDIRECT_URI);
     });
 
-    (async function handleCallback() {
+    (async function handleCallbackOrSession() {
       const params = new URLSearchParams(window.location.search);
+      const oauthError = params.get('error');
+      if (oauthError) {
+        showError(params.get('error_description') || oauthError);
+        return;
+      }
+
       const code = params.get('code');
       const state = params.get('state');
-      if (!code) return;
+      if (!code) {
+        const savedUser = sessionStorage.getItem('vg_user_info');
+        const savedClaims = sessionStorage.getItem('vg_id_claims');
+        if (savedUser && savedClaims) {
+          renderLoggedIn(JSON.parse(savedUser), JSON.parse(savedClaims));
+        }
+        return;
+      }
 
       const expectedState = sessionStorage.getItem('vg_state');
       const verifier = sessionStorage.getItem('vg_verifier');
@@ -146,11 +182,11 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
           headers: { Authorization: 'Bearer ' + tokens.access_token },
         });
         const userInfo = await userRes.json();
+        const idClaims = decodeJwt(tokens.id_token);
 
-        document.getElementById('profile-box').style.display = 'block';
-        document.getElementById('logout-btn').style.display = 'inline-block';
-        document.getElementById('userinfo-json').textContent = JSON.stringify(userInfo, null, 2);
-        document.getElementById('idtoken-json').textContent = JSON.stringify(decodeJwt(tokens.id_token), null, 2);
+        sessionStorage.setItem('vg_user_info', JSON.stringify(userInfo));
+        sessionStorage.setItem('vg_id_claims', JSON.stringify(idClaims));
+        renderLoggedIn(userInfo, idClaims);
       } catch (err) {
         showError(err.message || 'Authentication callback failed');
       }

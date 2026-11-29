@@ -86,8 +86,8 @@ const updateProfileSchema = z.object({
 const createAppSchema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().max(300).optional(),
-  websiteUrl: z.string().url().max(500),
-  redirectUris: z.array(z.string().url().max(500)).min(1).max(10),
+  websiteUrl: z.string().url().max(500).optional().or(z.literal('')),
+  redirectUris: z.array(z.string().url().max(500)).max(10).optional(),
   corsOrigins: z.array(z.string().url().max(500)).max(10).optional(),
   authProviders: z
     .object({

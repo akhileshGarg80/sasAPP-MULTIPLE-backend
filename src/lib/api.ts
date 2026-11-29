@@ -88,8 +88,8 @@ export const platformApi = {
   createApplication: (payload: {
     name: string;
     description?: string;
-    websiteUrl: string;
-    redirectUris: string[];
+    websiteUrl?: string;
+    redirectUris?: string[];
     authProviders?: { emailPassword: boolean; google: boolean };
   }) =>
     apiRequest<{ application: DeveloperApplication; clientSecret: string }>('/api/v1/applications', {

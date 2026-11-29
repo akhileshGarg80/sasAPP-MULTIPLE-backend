@@ -118,5 +118,11 @@ describe('Platform Security & Validation Tests', () => {
       .set('Origin', 'https://mywebsite.example.com');
     expect(externalRes.status).toBe(204);
     expect(externalRes.headers['access-control-allow-origin']).toBe('https://mywebsite.example.com');
+
+    const blockedMgmtCors = await request(app)
+      .get('/api/v1/applications')
+      .set('Origin', 'https://untrusted-site.example.com');
+    expect(blockedMgmtCors.status).toBe(500);
+    expect(blockedMgmtCors.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

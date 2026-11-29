@@ -89,13 +89,30 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
     setError(null);
     try {
       const nextUris = Array.from(new Set([...mismatchMeta.redirectUris, oauthParams.redirect_uri]));
+      let fallbackWebsiteUrl = mismatchMeta.websiteUrl;
+      if (!fallbackWebsiteUrl) {
+        try {
+          fallbackWebsiteUrl = new URL(oauthParams.redirect_uri).origin;
+        } catch {
+          fallbackWebsiteUrl = '';
+        }
+      }
       await platformApi.updateApplication(mismatchMeta.appId, {
+        websiteUrl: fallbackWebsiteUrl || undefined,
         redirectUris: nextUris,
       });
-      const updatedMeta = { ...mismatchMeta, redirectUris: nextUris };
-      setMismatchMeta(null);
-      setClientMeta(updatedMeta);
-      setClientError(null);
+
+      const res = await platformApi.authorizeOAuth({
+        client_id: oauthParams.client_id,
+        redirect_uri: oauthParams.redirect_uri,
+        response_type: 'code',
+        scope: oauthParams.scope || 'openid profile email',
+        state: oauthParams.state,
+        nonce: oauthParams.nonce,
+        code_challenge: oauthParams.code_challenge,
+        code_challenge_method: oauthParams.code_challenge_method,
+      });
+      onOAuthSuccessRedirect(res.redirectUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add redirect URI.');
     } finally {

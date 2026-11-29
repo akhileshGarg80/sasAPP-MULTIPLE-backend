@@ -58,15 +58,17 @@ export async function createDeveloperApplication(input: {
   ownerUid: string;
   name: string;
   description?: string;
-  websiteUrl: string;
-  redirectUris: string[];
+  websiteUrl?: string;
+  redirectUris?: string[];
   corsOrigins?: string[];
   authProviders?: { emailPassword: boolean; google: boolean };
 }) {
-  if (!isValidHttpUrl(input.websiteUrl)) {
+  const cleanWebsiteUrl = (input.websiteUrl || '').trim();
+  if (cleanWebsiteUrl && !isValidHttpUrl(cleanWebsiteUrl)) {
     throw Object.assign(new Error('websiteUrl must be a valid http or https URL.'), { statusCode: 400 });
   }
-  for (const uri of input.redirectUris) {
+  const cleanRedirectUris = (input.redirectUris || []).map((u) => u.trim()).filter(Boolean);
+  for (const uri of cleanRedirectUris) {
     if (!isValidHttpUrl(uri)) {
       throw Object.assign(new Error(`Invalid redirect URI: ${uri}`), { statusCode: 400 });
     }
@@ -77,18 +79,18 @@ export async function createDeveloperApplication(input: {
   const rawSecret = `cs_live_${crypto.randomBytes(24).toString('base64url')}`;
   const now = new Date().toISOString();
 
-  const corsOrigins = deriveCorsOrigins(input.websiteUrl, input.redirectUris, input.corsOrigins);
+  const corsOrigins = deriveCorsOrigins(cleanWebsiteUrl, cleanRedirectUris, input.corsOrigins);
 
   const app: ApplicationRecord = {
     appId,
     ownerUid: input.ownerUid,
     name: input.name.trim(),
     description: (input.description || '').trim(),
-    websiteUrl: input.websiteUrl.trim(),
+    websiteUrl: cleanWebsiteUrl,
     clientId,
     clientSecretHash: hashSecret(rawSecret),
     clientSecretPrefix: rawSecret.slice(0, 14) + '...',
-    redirectUris: input.redirectUris,
+    redirectUris: cleanRedirectUris,
     corsOrigins,
     scopes: ['openid', 'profile', 'email'],
     authProviders: input.authProviders || { emailPassword: true, google: true },
@@ -145,7 +147,7 @@ export async function updateDeveloperApplication(
     }
   }
 
-  const nextWebsiteUrl = updates.websiteUrl?.trim() || app.websiteUrl;
+  const nextWebsiteUrl = updates.websiteUrl !== undefined ? updates.websiteUrl.trim() : app.websiteUrl;
   const nextRedirectUris = updates.redirectUris || app.redirectUris;
   const nextCorsOrigins = deriveCorsOrigins(
     nextWebsiteUrl,

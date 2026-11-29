@@ -26,11 +26,11 @@ const ApplicationSchema = new Schema(
     ownerUid: { type: String, required: true, index: true },
     name: { type: String, required: true, trim: true },
     description: { type: String, default: '', trim: true },
-    websiteUrl: { type: String, required: true, trim: true },
+    websiteUrl: { type: String, default: '', trim: true },
     clientId: { type: String, required: true, unique: true, index: true },
     clientSecretHash: { type: String, required: true },
     clientSecretPrefix: { type: String, required: true },
-    redirectUris: { type: [String], required: true },
+    redirectUris: { type: [String], default: [] },
     corsOrigins: { type: [String], default: [] },
     scopes: { type: [String], default: ['openid', 'profile', 'email'] },
     authProviders: {

@@ -14,6 +14,15 @@ export const securityHeadersMiddleware = helmet({
   referrerPolicy: { policy: 'no-referrer' },
 });
 
+const PUBLIC_OAUTH_CORS_PATHS = new Set([
+  '/api/v1/oauth/token',
+  '/api/v1/tokens/refresh',
+  '/api/v1/oauth/userinfo',
+  '/api/v1/oauth/revoke',
+  '/.well-known/openid-configuration',
+  '/.well-known/jwks.json',
+]);
+
 export function createCorsMiddleware() {
   return cors(async (req, callback) => {
     const origin = req.headers.origin;
@@ -34,6 +43,24 @@ export function createCorsMiddleware() {
           credentials: true,
           methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
           allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Requested-With'],
+        });
+        return;
+      }
+
+      // Stateless OAuth/OIDC token exchange, userinfo, revoke, and discovery endpoints
+      // authenticate via PKCE/code/Bearer token (not cookies), so external static HTML pages
+      // hosted anywhere can complete PKCE exchange once they hold a valid code.
+      const expressReq = req as Request;
+      const reqPath = expressReq.path || (expressReq.url || '').split('?')[0];
+      if (
+        (originUrl.protocol === 'https:' || originUrl.protocol === 'http:') &&
+        (PUBLIC_OAUTH_CORS_PATHS.has(reqPath) || reqPath.startsWith('/api/v1/oauth/client/'))
+      ) {
+        callback(null, {
+          origin: true,
+          credentials: false,
+          methods: ['GET', 'POST', 'OPTIONS'],
+          allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
         });
         return;
       }

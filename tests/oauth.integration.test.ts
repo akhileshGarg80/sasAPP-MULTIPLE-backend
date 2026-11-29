@@ -131,4 +131,53 @@ describe('OAuth 2.0 / OpenID Connect Integration Tests', () => {
     });
     expect(childAfterReuseRes.status).toBe(401);
   });
+
+  it('allows creating an app with only a name, then connecting a deployed Vercel URL later for OAuth PKCE', async () => {
+    const { createDeveloperApplication, updateDeveloperApplication } = await import(
+      '../server/services/applicationService.ts'
+    );
+    const created = await createDeveloperApplication({
+      ownerUid: 'test_uid_oauth_01',
+      name: 'Random Site App',
+    });
+    expect(created.application.websiteUrl).toBe('');
+    expect(created.application.redirectUris).toEqual([]);
+
+    const deployedUrl = 'https://sds-kappa-nine.vercel.app/';
+    const updated = await updateDeveloperApplication(created.application.appId, 'test_uid_oauth_01', {
+      websiteUrl: 'https://sds-kappa-nine.vercel.app',
+      redirectUris: [deployedUrl],
+    });
+    expect(updated.redirectUris).toContain(deployedUrl);
+    expect(updated.corsOrigins).toContain('https://sds-kappa-nine.vercel.app');
+
+    const storedApp = await dataStore.findApplicationByClientId(created.application.clientId);
+    const user = await dataStore.findUserByUid('test_uid_oauth_01');
+    const codeVerifier = crypto.randomBytes(32).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+
+    const code = await createAuthorizationCode({
+      app: storedApp!,
+      user: user!,
+      redirectUri: deployedUrl,
+      scope: 'openid profile email',
+      codeChallenge,
+      codeChallengeMethod: 'S256',
+    });
+
+    const tokenRes = await request(app)
+      .post('/api/v1/oauth/token')
+      .set('Origin', 'https://sds-kappa-nine.vercel.app')
+      .send({
+        grant_type: 'authorization_code',
+        code,
+        client_id: created.application.clientId,
+        redirect_uri: deployedUrl,
+        code_verifier: codeVerifier,
+      });
+
+    expect(tokenRes.status).toBe(200);
+    expect(tokenRes.headers['access-control-allow-origin']).toBe('https://sds-kappa-nine.vercel.app');
+    expect(tokenRes.body.access_token).toBeTruthy();
+  });
 });

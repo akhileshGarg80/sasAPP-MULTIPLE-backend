@@ -47,6 +47,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
   const [editRedirectUris, setEditRedirectUris] = useState('');
   const [editCorsOrigins, setEditCorsOrigins] = useState('');
+  const [quickUrlByApp, setQuickUrlByApp] = useState<Record<string, string>>({});
 
   // Demo HTML modal/panel
   const [demoClientId, setDemoClientId] = useState<string | null>(null);
@@ -103,19 +104,21 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     e.preventDefault();
     setError(null);
     try {
+      const cleanedRedirectUris = redirectUri
+        .split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
       const res = await platformApi.createApplication({
         name: appName,
         description: appDesc,
-        websiteUrl,
-        redirectUris: redirectUri
-          .split(',')
-          .map((u) => u.trim())
-          .filter(Boolean),
+        websiteUrl: websiteUrl.trim() || undefined,
+        redirectUris: cleanedRedirectUris.length > 0 ? cleanedRedirectUris : undefined,
       });
       setRevealedSecret({
         label: `Client Secret for ${res.application.name} (shown once)`,
         value: res.clientSecret,
       });
+      setDemoClientId(res.application.clientId);
       setAppName('');
       setWebsiteUrl('');
       setRedirectUri('');
@@ -178,6 +181,25 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
       await loadConsoleData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update application URLs.');
+    }
+  };
+
+  const handleQuickAddUrl = async (e: React.FormEvent, app: DeveloperApplication) => {
+    e.preventDefault();
+    const raw = (quickUrlByApp[app.appId] || '').trim();
+    if (!raw) return;
+    setError(null);
+    try {
+      const parsed = new URL(raw);
+      const nextRedirects = Array.from(new Set([...app.redirectUris, raw]));
+      await platformApi.updateApplication(app.appId, {
+        websiteUrl: app.websiteUrl || parsed.origin,
+        redirectUris: nextRedirects,
+      });
+      setQuickUrlByApp((prev) => ({ ...prev, [app.appId]: '' }));
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Enter a valid http:// or https:// URL.');
     }
   };
 
@@ -398,11 +420,10 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    External Website URL
+                    External Website URL (Optional — add after deploying HTML)
                   </label>
                   <input
                     type="url"
-                    required
                     value={websiteUrl}
                     onChange={(e) => {
                       const nextUrl = e.target.value;
@@ -411,27 +432,26 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                         setRedirectUri(nextUrl);
                       }
                     }}
-                    placeholder="https://your-site.vercel.app"
+                    placeholder="Leave blank now, or paste https://your-site.vercel.app"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Allowed Redirect URIs (comma-separated — exact URL where your HTML/frontend is hosted)
+                    Allowed Redirect URIs (Optional — paste deployed URL anytime later)
                   </label>
                   <input
                     type="text"
-                    required
                     value={redirectUri}
                     onChange={(e) => {
                       setRedirectUriTouched(true);
                       setRedirectUri(e.target.value);
                     }}
-                    placeholder="https://your-site.vercel.app/, http://localhost:5500/demo.html"
+                    placeholder="Leave blank to deploy HTML first, then paste your Vercel / localhost URL here later"
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                   />
                   <p className="mt-1 text-xs text-slate-500">
-                    Must be your external website URL (not {window.location.hostname}). Auto-filled from Website URL above.
+                    Just enter an Application Name to get your ready-to-deploy HTML immediately. You can add your Vercel or localhost URL anytime after deploying.
                   </p>
                 </div>
                 <div className="md:col-span-2">
@@ -507,7 +527,9 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       <h3 className="font-display text-lg font-semibold text-slate-900 mt-1">
                         {app.name}
                       </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">{app.websiteUrl}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {app.websiteUrl || 'No frontend URL connected yet — deploy HTML and paste URL below'}
+                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -594,10 +616,34 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     <div>
                       <div className="text-slate-500 mb-1">Allowed Redirect URIs</div>
                       <div className="font-mono text-slate-700 truncate" title={app.redirectUris.join(', ')}>
-                        {app.redirectUris.join(', ')}
+                        {app.redirectUris.length > 0 ? app.redirectUris.join(', ') : 'Not connected yet — paste deployed URL below'}
                       </div>
                     </div>
                   </div>
+
+                  {!app.isSystemSandbox && app.status === 'active' && (
+                    <form
+                      onSubmit={(e) => handleQuickAddUrl(e, app)}
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3"
+                    >
+                      <input
+                        type="url"
+                        required
+                        value={quickUrlByApp[app.appId] || ''}
+                        onChange={(e) =>
+                          setQuickUrlByApp((prev) => ({ ...prev, [app.appId]: e.target.value }))
+                        }
+                        placeholder="Paste deployed HTML URL (e.g. https://sds-kappa-nine.vercel.app/ or http://localhost:5500/demo.html)"
+                        className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                      >
+                        Connect Deployed URL
+                      </button>
+                    </form>
+                  )}
 
                   {editingAppId === app.appId && (
                     <form
@@ -614,10 +660,9 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                           </label>
                           <input
                             type="url"
-                            required
                             value={editWebsiteUrl}
                             onChange={(e) => setEditWebsiteUrl(e.target.value)}
-                            placeholder="https://my-html-site.netlify.app"
+                            placeholder="https://my-html-site.vercel.app"
                             className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
                           />
                         </div>
