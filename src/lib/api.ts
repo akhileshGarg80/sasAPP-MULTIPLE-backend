@@ -129,6 +129,12 @@ export const platformApi = {
       { method: 'DELETE' }
     ),
 
+  activateApplication: (appId: string) =>
+    apiRequest<{ application: DeveloperApplication }>(
+      `/api/v1/applications/${encodeURIComponent(appId)}/activate`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+
   listApiKeys: () => apiRequest<{ apiKeys: DeveloperApiKey[] }>('/api/v1/api-keys'),
 
   createApiKey: (payload: { appId: string; name: string; scopes?: string[] }) =>
@@ -141,6 +147,12 @@ export const platformApi = {
     apiRequest<{ apiKey: DeveloperApiKey }>(`/api/v1/api-keys/${encodeURIComponent(keyId)}`, {
       method: 'DELETE',
     }),
+
+  activateApiKey: (keyId: string) =>
+    apiRequest<{ apiKey: DeveloperApiKey }>(
+      `/api/v1/api-keys/${encodeURIComponent(keyId)}/activate`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
 
   getUsageAnalytics: () => apiRequest<UsageAnalytics>('/api/v1/analytics/usage'),
 

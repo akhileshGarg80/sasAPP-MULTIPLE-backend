@@ -7,42 +7,99 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>External Site Demo — VanguardAuth OAuth 2.0 + PKCE</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 40px 20px; }
-    .card { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
-    h1 { font-size: 20px; margin: 0 0 8px; }
-    p { font-size: 14px; color: #475569; line-height: 1.5; }
-    .meta { font-size: 12px; font-family: ui-monospace, monospace; background: #f1f5f9; padding: 10px 12px; border-radius: 8px; margin: 16px 0; word-break: break-all; line-height: 1.6; }
-    button { background: #2563eb; color: #fff; border: 0; padding: 10px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
-    button.secondary { background: #0f172a; margin-left: 8px; }
-    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
-    .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 13px; margin-top: 12px; }
-    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px; border-radius: 8px; font-size: 13px; margin-top: 16px; font-weight: 500; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 48px 20px; }
+    .card { max-width: 660px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; box-shadow: 0 4px 24px -8px rgba(15, 23, 42, 0.08); }
+    .eyebrow { font-size: 12px; font-weight: 600; color: #2563eb; margin-bottom: 6px; }
+    h1 { font-size: 22px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.02em; }
+    p { font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 16px; }
+    .meta { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px 14px; border-radius: 10px; margin: 16px 0; word-break: break-all; line-height: 1.65; color: #334155; }
+    button { background: #2563eb; color: #ffffff; border: 0; padding: 11px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #0f172a; padding: 8px 14px; font-size: 13px; }
+    button.secondary:hover { background: #1e293b; }
+    .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 10px; font-size: 13px; margin-top: 14px; }
+    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-top: 14px; font-weight: 500; }
+
+    /* Logged-in User Profile Card */
+    .user-box { margin-top: 20px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; overflow: hidden; }
+    .user-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px; background: #ffffff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+    .user-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid #e2e8f0; background: #eff6ff; flex-shrink: 0; }
+    .avatar-fallback { width: 56px; height: 56px; border-radius: 50%; background: #2563eb; color: #ffffff; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .user-name { font-size: 18px; font-weight: 700; color: #0f172a; margin: 0; }
+    .user-email { font-size: 13px; color: #475569; margin-top: 2px; word-break: break-all; }
+    .user-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; padding: 18px 20px; }
+    .field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+    .field-value { font-size: 13px; font-weight: 600; color: #0f172a; margin-top: 3px; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .verified-yes { color: #047857; }
+    .verified-no { color: #b45309; }
+
+    details { margin-top: 16px; }
+    summary { font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; user-select: none; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px; font-size: 12px; overflow-x: auto; margin-top: 10px; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>My External Website — Connected to VanguardAuth</h1>
-    <p>Deploy this single HTML file anywhere (Vercel, Netlify, GitHub Pages, or localhost) without editing the code. It automatically uses the current page URL as its OAuth 2.0 callback.</p>
-    <div class="meta">
-      Auth Server: <strong>${cleanServer}</strong><br />
-      Client ID: <strong>${clientId}</strong><br />
-      Current Page URL (paste this in Dashboard): <strong id="current-uri"></strong>
-    </div>
+    <div class="eyebrow">External Website Integration · OAuth 2.0 + PKCE</div>
+    <h1>My External Website</h1>
+    <p id="intro-text">Deploy this HTML file anywhere (Vercel, Netlify, GitHub Pages, or localhost) without editing the code. Click below to sign in securely via VanguardAuth.</p>
 
     <div id="actions">
       <button id="login-btn">Login with VanguardAuth</button>
-      <button id="logout-btn" class="secondary" style="display:none;">Sign Out</button>
     </div>
 
     <div id="error-box" class="err" style="display:none;"></div>
     <div id="status-box" class="ok" style="display:none;"></div>
 
-    <div id="profile-box" style="display:none; margin-top: 20px;">
-      <p><strong>Authenticated User Info (from /api/v1/oauth/userinfo):</strong></p>
-      <pre id="userinfo-json"></pre>
-      <p><strong>Decoded RS256 ID Token Claims:</strong></p>
-      <pre id="idtoken-json"></pre>
+    <!-- Clean Authenticated User Box -->
+    <div id="user-box" class="user-box" style="display:none;">
+      <div class="user-header">
+        <div class="user-identity">
+          <img id="user-avatar" class="avatar" alt="Profile Picture" referrerpolicy="no-referrer" style="display:none;" />
+          <div id="user-avatar-fallback" class="avatar-fallback" style="display:none;"></div>
+          <div>
+            <h2 id="user-name" class="user-name"></h2>
+            <div id="user-email" class="user-email"></div>
+          </div>
+        </div>
+        <button id="logout-btn" class="secondary">Sign Out</button>
+      </div>
+      <div class="user-grid">
+        <div>
+          <div class="field-label">Email Status</div>
+          <div id="user-verified" class="field-value"></div>
+        </div>
+        <div>
+          <div class="field-label">Account Role</div>
+          <div id="user-role" class="field-value"></div>
+        </div>
+        <div>
+          <div class="field-label">User ID (sub)</div>
+          <div id="user-sub" class="field-value"></div>
+        </div>
+        <div>
+          <div class="field-label">Last Updated</div>
+          <div id="user-updated" class="field-value"></div>
+        </div>
+      </div>
     </div>
+
+    <details id="tech-details" style="display:none;">
+      <summary>View Raw OAuth UserInfo &amp; RS256 ID Token Claims</summary>
+      <pre id="userinfo-json"></pre>
+      <pre id="idtoken-json"></pre>
+    </details>
+
+    <details style="margin-top: 18px;">
+      <summary>Connection Settings (Auth Server &amp; Client ID)</summary>
+      <div class="meta">
+        Auth Server: <strong>${cleanServer}</strong><br />
+        Client ID: <strong>${clientId}</strong><br />
+        Current Page URL: <strong id="current-uri"></strong>
+      </div>
+    </details>
   </div>
 
   <script>
@@ -81,13 +138,59 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
       box.textContent = msg;
     }
 
+    function isSafeHttpUrl(url) {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    }
+
     function renderLoggedIn(userInfo, idClaims) {
+      const displayName = userInfo.name || idClaims.name || 'Authenticated User';
+      const email = userInfo.email || idClaims.email || '';
+
       const statusBox = document.getElementById('status-box');
       statusBox.style.display = 'block';
-      statusBox.textContent = 'Login Successful! Signed in as ' + (userInfo.name || 'User') + ' (' + (userInfo.email || '') + ') on ' + REDIRECT_URI;
+      statusBox.textContent = 'Login Successful! Welcome back, ' + displayName + '.';
+
       document.getElementById('login-btn').style.display = 'none';
-      document.getElementById('logout-btn').style.display = 'inline-block';
-      document.getElementById('profile-box').style.display = 'block';
+      document.getElementById('intro-text').textContent = 'Your session is active via VanguardAuth OAuth 2.0 + PKCE.';
+
+      document.getElementById('user-box').style.display = 'block';
+      document.getElementById('user-name').textContent = displayName;
+      document.getElementById('user-email').textContent = email;
+
+      const verifiedEl = document.getElementById('user-verified');
+      const isVerified = Boolean(userInfo.email_verified ?? idClaims.email_verified);
+      verifiedEl.textContent = isVerified ? 'Verified' : 'Unverified';
+      verifiedEl.className = 'field-value ' + (isVerified ? 'verified-yes' : 'verified-no');
+
+      document.getElementById('user-role').textContent = userInfo.role || idClaims.role || 'user';
+      document.getElementById('user-sub').textContent = userInfo.sub || idClaims.sub || '-';
+      document.getElementById('user-updated').textContent = userInfo.updated_at
+        ? new Date(userInfo.updated_at * 1000).toLocaleString()
+        : new Date().toLocaleString();
+
+      const avatarImg = document.getElementById('user-avatar');
+      const avatarFallback = document.getElementById('user-avatar-fallback');
+      if (userInfo.picture && isSafeHttpUrl(userInfo.picture)) {
+        avatarImg.src = userInfo.picture;
+        avatarImg.style.display = 'block';
+        avatarFallback.style.display = 'none';
+        avatarImg.onerror = function () {
+          avatarImg.style.display = 'none';
+          avatarFallback.textContent = displayName.slice(0, 2).toUpperCase();
+          avatarFallback.style.display = 'flex';
+        };
+      } else {
+        avatarImg.style.display = 'none';
+        avatarFallback.textContent = displayName.slice(0, 2).toUpperCase();
+        avatarFallback.style.display = 'flex';
+      }
+
+      document.getElementById('tech-details').style.display = 'block';
       document.getElementById('userinfo-json').textContent = JSON.stringify(userInfo, null, 2);
       document.getElementById('idtoken-json').textContent = JSON.stringify(idClaims, null, 2);
     }

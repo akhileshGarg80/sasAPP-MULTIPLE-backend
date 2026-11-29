@@ -242,4 +242,51 @@ describe('OAuth 2.0 / OpenID Connect Integration Tests', () => {
     expect(tokenRes.headers['access-control-allow-origin']).toBe('https://any-visitor-demo.vercel.app');
     expect(tokenRes.body.id_token).toBeTruthy();
   });
+
+  it('allows owners to revoke and reactivate applications and API keys, while blocking non-owners', async () => {
+    const {
+      activateDeveloperApplication,
+      createDeveloperApplication,
+      revokeDeveloperApplication,
+    } = await import('../server/services/applicationService.ts');
+    const {
+      activateDeveloperApiKey,
+      createDeveloperApiKey,
+      revokeDeveloperApiKey,
+    } = await import('../server/services/apiKeyService.ts');
+
+    const created = await createDeveloperApplication({
+      ownerUid: 'test_uid_oauth_01',
+      name: 'Reactivate Test App',
+    });
+
+    const apiKeyRes = await createDeveloperApiKey({
+      ownerUid: 'test_uid_oauth_01',
+      appId: created.application.appId,
+      name: 'Reactivate Test Key',
+    });
+
+    const revoked = await revokeDeveloperApplication(created.application.appId, 'test_uid_oauth_01');
+    expect(revoked.status).toBe('revoked');
+
+    const revokedKey = await revokeDeveloperApiKey(apiKeyRes.apiKey.keyId, 'test_uid_oauth_01');
+    expect(revokedKey.status).toBe('revoked');
+
+    // API key cannot be activated while parent app is revoked
+    await expect(
+      activateDeveloperApiKey(apiKeyRes.apiKey.keyId, 'test_uid_oauth_01')
+    ).rejects.toThrow('Activate the parent application first');
+
+    // Non-owner cannot reactivate another developer's app
+    await expect(
+      activateDeveloperApplication(created.application.appId, 'attacker_uid_999')
+    ).rejects.toThrow('You do not own this application');
+
+    // Owner reactivates app and API key
+    const reactivated = await activateDeveloperApplication(created.application.appId, 'test_uid_oauth_01');
+    expect(reactivated.status).toBe('active');
+
+    const reactivatedKey = await activateDeveloperApiKey(apiKeyRes.apiKey.keyId, 'test_uid_oauth_01');
+    expect(reactivatedKey.status).toBe('active');
+  });
 });

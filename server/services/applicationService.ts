@@ -218,3 +218,16 @@ export async function revokeDeveloperApplication(appId: string, ownerUid: string
   await dataStore.saveApplication(app);
   return sanitizeApplicationForClient(app);
 }
+
+export async function activateDeveloperApplication(appId: string, ownerUid: string) {
+  const app = await dataStore.findApplicationById(appId);
+  if (!app) throw Object.assign(new Error('Application not found.'), { statusCode: 404 });
+  if (app.ownerUid !== ownerUid) {
+    throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
+  }
+
+  app.status = 'active';
+  app.updatedAt = new Date().toISOString();
+  await dataStore.saveApplication(app);
+  return sanitizeApplicationForClient(app);
+}

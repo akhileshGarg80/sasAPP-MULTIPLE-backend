@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/authMiddleware.ts';
 import { dataStore } from '../repositories/dataStore.ts';
 import {
+  activateDeveloperApplication,
   createDeveloperApplication,
   revokeDeveloperApplication,
   rotateApplicationSecret,
@@ -120,6 +121,29 @@ export async function revokeApplication(req: AuthenticatedRequest, res: Response
     res.status(err?.statusCode || 400).json({
       error: err?.message || 'Failed to revoke application.',
       code: 'application_revoke_failed',
+    });
+  }
+}
+
+export async function activateApplication(req: AuthenticatedRequest, res: Response): Promise<void> {
+  if (!req.authUser) {
+    res.status(401).json({ error: 'Unauthorized', code: 'unauthorized' });
+    return;
+  }
+  try {
+    const activated = await activateDeveloperApplication(String(req.params.id), req.authUser.uid);
+    await recordAuditEvent({
+      actorUid: req.authUser.uid,
+      appId: activated.appId,
+      eventType: 'application.activated',
+      outcome: 'success',
+      ipAddress: req.ip || '',
+    });
+    res.json({ application: activated });
+  } catch (err: any) {
+    res.status(err?.statusCode || 400).json({
+      error: err?.message || 'Failed to activate application.',
+      code: 'application_activate_failed',
     });
   }
 }

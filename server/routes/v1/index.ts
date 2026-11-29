@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { getAuditLogs, getUsageAnalytics } from '../../controllers/analyticsController.ts';
-import { createApiKey, deleteApiKey, listApiKeys } from '../../controllers/apiKeyController.ts';
+import { activateApiKey, createApiKey, deleteApiKey, listApiKeys } from '../../controllers/apiKeyController.ts';
 import {
+  activateApplication,
   createApplication,
   listApplications,
   revokeApplication,
@@ -186,6 +187,7 @@ router.patch(
   updateApplication
 );
 router.post('/applications/:id/rotate-secret', requireAuth, requireDeveloperRole, rotateSecret);
+router.post('/applications/:id/activate', requireAuth, requireDeveloperRole, activateApplication);
 router.delete('/applications/:id', requireAuth, requireDeveloperRole, revokeApplication);
 
 // API Keys Service
@@ -197,6 +199,7 @@ router.post(
   validateBody(createApiKeySchema),
   createApiKey
 );
+router.post('/api-keys/:id/activate', requireAuth, requireDeveloperRole, activateApiKey);
 router.delete('/api-keys/:id', requireAuth, requireDeveloperRole, deleteApiKey);
 
 // OAuth 2.0 / OIDC Service

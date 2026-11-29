@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Code2, Copy, Download, Key, Pencil, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
+import { Code2, Copy, Download, Key, Pencil, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { platformApi } from '../lib/api.ts';
 import { buildStandaloneHtmlDemo } from '../lib/demoHtmlGenerator.ts';
 import type {
@@ -155,9 +155,20 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     setError(null);
     try {
       await platformApi.revokeApplication(appId);
+      if (editingAppId === appId) setEditingAppId(null);
       await loadConsoleData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to revoke application.');
+    }
+  };
+
+  const handleActivateApp = async (appId: string) => {
+    setError(null);
+    try {
+      await platformApi.activateApplication(appId);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to activate application.');
     }
   };
 
@@ -260,6 +271,16 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
       await loadConsoleData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to revoke API key.');
+    }
+  };
+
+  const handleActivateKey = async (keyId: string) => {
+    setError(null);
+    try {
+      await platformApi.activateApiKey(keyId);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to activate API key.');
     }
   };
 
@@ -624,6 +645,16 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                           </button>
                         </>
                       )}
+                      {!app.isSystemSandbox && app.status === 'revoked' && (
+                        <button
+                          type="button"
+                          onClick={() => handleActivateApp(app.appId)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Activate App</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -759,7 +790,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     </form>
                   )}
 
-                  {demoClientId === app.clientId && (
+                  {app.status === 'active' && demoClientId === app.clientId && (
                     <div className="border-t border-slate-200 pt-4 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
@@ -951,14 +982,23 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                         {new Date(k.createdAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {k.status === 'active' && (
+                        {k.status === 'active' ? (
                           <button
                             type="button"
                             onClick={() => handleRevokeKey(k.keyId)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer whitespace-nowrap"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Revoke</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleActivateKey(k.keyId)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer whitespace-nowrap"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Activate</span>
                           </button>
                         )}
                       </td>

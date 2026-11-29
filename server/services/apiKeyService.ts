@@ -69,6 +69,23 @@ export async function revokeDeveloperApiKey(keyId: string, ownerUid: string) {
   return sanitizeApiKey(existing);
 }
 
+export async function activateDeveloperApiKey(keyId: string, ownerUid: string) {
+  const existing = await dataStore.findApiKeyById(keyId);
+  if (!existing || existing.ownerUid !== ownerUid) {
+    throw Object.assign(new Error('API key not found or access denied.'), { statusCode: 404 });
+  }
+  const app = await dataStore.findApplicationById(existing.appId);
+  if (!app || app.status !== 'active') {
+    throw Object.assign(new Error('Activate the parent application first before reactivating this API key.'), {
+      statusCode: 400,
+    });
+  }
+
+  existing.status = 'active';
+  await dataStore.saveApiKey(existing);
+  return sanitizeApiKey(existing);
+}
+
 export async function verifyDeveloperApiKey(plaintextKey: string): Promise<ApiKeyRecord | null> {
   const keyHash = hashSecret(plaintextKey);
   const record = await dataStore.findApiKeyByHash(keyHash);
