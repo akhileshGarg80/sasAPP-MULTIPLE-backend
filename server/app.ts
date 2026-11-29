@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
+import { firebaseConfig } from './config/env.ts';
 import { jwksEndpoint, openIdDiscovery } from './controllers/oauthController.ts';
 import {
   apiUsageTelemetryMiddleware,
@@ -11,9 +12,50 @@ import { sanitizeNoSqlPayload } from './middleware/validateMiddleware.ts';
 import v1Router from './routes/v1/index.ts';
 import { buildOpenApiSpec } from './services/openApiService.ts';
 
+async function proxyFirebaseAuthHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const firebaseOrigin = `https://${firebaseConfig.projectId}.firebaseapp.com`;
+    const targetUrl = new URL(req.originalUrl, firebaseOrigin);
+    const forwardHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (!v || k === 'host' || k === 'connection' || k === 'content-length') continue;
+      forwardHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
+    }
+
+    const chunks: Buffer[] = [];
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      await new Promise<void>((resolve, reject) => {
+        req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+        req.on('end', () => resolve());
+        req.on('error', reject);
+      });
+    }
+
+    const upstream = await fetch(targetUrl, {
+      method: req.method,
+      headers: forwardHeaders,
+      body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+      redirect: 'manual',
+    });
+
+    res.status(upstream.status);
+    upstream.headers.forEach((value, key) => {
+      if (key === 'content-encoding' || key === 'transfer-encoding' || key === 'content-length') return;
+      res.setHeader(key, value);
+    });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.send(buf);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
+
+  // Firebase Auth handler reverse proxy (enables custom authDomain on Render while keeping AI Studio intact)
+  app.use(['/__/auth', '/__/firebase'], proxyFirebaseAuthHandler);
 
   // Global security & telemetry layers
   app.use(securityHeadersMiddleware);

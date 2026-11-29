@@ -106,6 +106,12 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
       const state = randomString(16);
       const nonce = randomString(16);
 
+      const verifierKey = 'vg_verifier_' + CLIENT_ID;
+      const stateKey = 'vg_state_' + CLIENT_ID;
+      try {
+        localStorage.setItem(verifierKey, verifier);
+        localStorage.setItem(stateKey, state);
+      } catch {}
       sessionStorage.setItem('vg_verifier', verifier);
       sessionStorage.setItem('vg_state', state);
 
@@ -131,6 +137,10 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
         }).catch(() => {});
       }
       sessionStorage.clear();
+      try {
+        localStorage.removeItem('vg_verifier_' + CLIENT_ID);
+        localStorage.removeItem('vg_state_' + CLIENT_ID);
+      } catch {}
       window.location.replace(REDIRECT_URI);
     });
 
@@ -153,10 +163,19 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
         return;
       }
 
-      const expectedState = sessionStorage.getItem('vg_state');
-      const verifier = sessionStorage.getItem('vg_verifier');
+      const expectedState =
+        sessionStorage.getItem('vg_state') ||
+        (function () { try { return localStorage.getItem('vg_state_' + CLIENT_ID); } catch { return null; } })();
+      const verifier =
+        sessionStorage.getItem('vg_verifier') ||
+        (function () { try { return localStorage.getItem('vg_verifier_' + CLIENT_ID); } catch { return null; } })();
+
       if (expectedState && state !== expectedState) {
         showError('State mismatch detected — aborted for CSRF protection.');
+        return;
+      }
+      if (!verifier) {
+        showError('PKCE code_verifier missing in this browser session. Please click "Login with VanguardAuth" again from this page.');
         return;
       }
 
@@ -175,6 +194,10 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
         const tokens = await tokenRes.json();
         if (!tokenRes.ok) throw new Error(tokens.error || 'Token exchange failed');
 
+        try {
+          localStorage.removeItem('vg_verifier_' + CLIENT_ID);
+          localStorage.removeItem('vg_state_' + CLIENT_ID);
+        } catch {}
         sessionStorage.setItem('vg_refresh_token', tokens.refresh_token);
         window.history.replaceState({}, '', REDIRECT_URI);
 
@@ -188,7 +211,12 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
         sessionStorage.setItem('vg_id_claims', JSON.stringify(idClaims));
         renderLoggedIn(userInfo, idClaims);
       } catch (err) {
-        showError(err.message || 'Authentication callback failed');
+        const msg = err && err.message ? err.message : 'Authentication callback failed';
+        if (msg === 'Failed to fetch') {
+          showError('Failed to fetch from ' + AUTH_SERVER + '. Make sure AUTH_SERVER is your public Render URL (not a private ais-dev preview URL) and wait a few seconds if Render is waking up.');
+        } else {
+          showError(msg);
+        }
       }
     })();
   </script>

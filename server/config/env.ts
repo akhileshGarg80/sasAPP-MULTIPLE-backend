@@ -30,11 +30,16 @@ function loadFirebaseConfig(): FirebaseAppletConfig {
 
 export const firebaseConfig = loadFirebaseConfig();
 
+const resolvedPublicUrl =
+  process.env.APP_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  `http://localhost:${process.env.PORT || 3000}`;
+
 export const env = {
   port: Number(process.env.PORT || 3000),
   nodeEnv: process.env.NODE_ENV || 'development',
-  appUrl: process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`,
-  oidcIssuer: process.env.OIDC_ISSUER || process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`,
+  appUrl: resolvedPublicUrl,
+  oidcIssuer: process.env.OIDC_ISSUER || resolvedPublicUrl,
   mongodbUri: process.env.MONGODB_URI || '',
   corsAllowedOrigins: (process.env.CORS_ALLOWED_ORIGINS || '')
     .split(',')

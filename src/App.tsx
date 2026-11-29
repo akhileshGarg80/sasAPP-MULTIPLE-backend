@@ -122,9 +122,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-slate-50 text-slate-900">
-        <TopNav activeTab={activeTab} onNavigate={handleNavigate} user={user} />
+        {!oauthParams && <TopNav activeTab={activeTab} onNavigate={handleNavigate} user={user} />}
 
-        {syncError && (
+        {syncError && !oauthParams && (
           <div className="max-w-7xl mx-auto px-6 pt-4">
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center justify-between gap-4">
               <span>Session sync issue: {syncError}</span>
@@ -155,7 +155,20 @@ export default function App() {
                 oauthParams={oauthParams}
                 onAuthenticated={syncCurrentUser}
                 onOAuthSuccessRedirect={handleOAuthRedirect}
-                onDone={() => handleNavigate('console')}
+                onDone={() => {
+                  if (oauthParams?.redirect_uri) {
+                    try {
+                      const back = new URL(oauthParams.redirect_uri);
+                      back.searchParams.set('error', 'access_denied');
+                      if (oauthParams.state) back.searchParams.set('state', oauthParams.state);
+                      window.location.assign(back.toString());
+                      return;
+                    } catch {
+                      // fallback below
+                    }
+                  }
+                  handleNavigate('console');
+                }}
               />
             )}
 

@@ -36,6 +36,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
 
   // Create App form
   const [showCreateApp, setShowCreateApp] = useState(false);
+  const [showOptionalUrls, setShowOptionalUrls] = useState(false);
   const [appName, setAppName] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [redirectUri, setRedirectUri] = useState('');
@@ -50,8 +51,13 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [quickUrlByApp, setQuickUrlByApp] = useState<Record<string, string>>({});
 
   // Demo HTML modal/panel
+  const PUBLIC_RENDER_URL = 'https://sasapp-multiple-backend.onrender.com';
+  const defaultDemoServer =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-')
+      ? PUBLIC_RENDER_URL
+      : window.location.origin;
   const [demoClientId, setDemoClientId] = useState<string | null>(null);
-  const [demoAuthServer, setDemoAuthServer] = useState(window.location.origin);
+  const [demoAuthServer, setDemoAuthServer] = useState(defaultDemoServer);
 
   // Create API Key form
   const [showCreateKey, setShowCreateKey] = useState(false);
@@ -413,9 +419,14 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
               onSubmit={handleCreateApp}
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
             >
-              <h2 className="font-display text-lg font-semibold text-slate-900">
-                Register External Application
-              </h2>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-slate-900">
+                  Register External Application
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Enter any Application Name to generate your Client ID and a ready-to-deploy HTML file (Client ID and automatic callback URL already written inside).
+                </p>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -426,47 +437,11 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     required
                     value={appName}
                     onChange={(e) => setAppName(e.target.value)}
-                    placeholder="MyWebsite Production"
+                    placeholder="My External Site"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    External Website URL (Optional — add after deploying HTML)
-                  </label>
-                  <input
-                    type="url"
-                    value={websiteUrl}
-                    onChange={(e) => {
-                      const nextUrl = e.target.value;
-                      setWebsiteUrl(nextUrl);
-                      if (!redirectUriTouched) {
-                        setRedirectUri(nextUrl);
-                      }
-                    }}
-                    placeholder="Leave blank now, or paste https://your-site.vercel.app"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Allowed Redirect URIs (Optional — paste deployed URL anytime later)
-                  </label>
-                  <input
-                    type="text"
-                    value={redirectUri}
-                    onChange={(e) => {
-                      setRedirectUriTouched(true);
-                      setRedirectUri(e.target.value);
-                    }}
-                    placeholder="Leave blank to deploy HTML first, then paste your Vercel / localhost URL here later"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Leave blank to automatically enable Dynamic PKCE Mode — your generated HTML will work immediately on any URL (Vercel, Netlify, localhost) and redirect right back after login.
-                  </p>
-                </div>
-                <div className="md:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Description (optional)
                   </label>
@@ -474,17 +449,68 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     type="text"
                     value={appDesc}
                     onChange={(e) => setAppDesc(e.target.value)}
-                    placeholder="Customer web portal authentication client"
+                    placeholder="Login integration for my site"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalUrls((v) => !v)}
+                  className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer"
+                >
+                  {showOptionalUrls
+                    ? 'Hide Optional URL Settings'
+                    : '+ Optional: Add Website or Redirect URLs now (or add later after deploying HTML)'}
+                </button>
+              </div>
+
+              {showOptionalUrls && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      External Website URL (Optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={websiteUrl}
+                      onChange={(e) => {
+                        const nextUrl = e.target.value;
+                        setWebsiteUrl(nextUrl);
+                        if (!redirectUriTouched) {
+                          setRedirectUri(nextUrl);
+                        }
+                      }}
+                      placeholder="https://your-site.vercel.app"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Allowed Redirect URIs (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={redirectUri}
+                      onChange={(e) => {
+                        setRedirectUriTouched(true);
+                        setRedirectUri(e.target.value);
+                      }}
+                      placeholder="Leave blank for Dynamic PKCE Mode"
+                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
                   className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                 >
-                  Generate Client Credentials
+                  Generate Credentials &amp; Ready HTML
                 </button>
                 <button
                   type="button"
@@ -562,7 +588,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                             className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
                           >
                             <Code2 className="w-3 h-3" />
-                            <span>Demo HTML</span>
+                            <span>Get Ready HTML</span>
                           </button>
                         </>
                       )}
@@ -741,7 +767,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                             Standalone External HTML Client (Ready to Deploy Anywhere)
                           </div>
                           <p className="text-xs text-slate-500">
-                            Deploy this HTML file anywhere, then add its exact URL to Allowed Redirect URIs above.
+                            Deploy this HTML anywhere (Vercel, Netlify, localhost) without editing — includes <code className="font-mono">client_id</code>, <code className="font-mono">redirect_uri</code>, and PKCE <code className="font-mono">code_verifier</code> exchange.
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -772,15 +798,32 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       </div>
                       <div>
                         <label className="block text-xs text-slate-600 mb-1">
-                          Auth Server Base URL
+                          Auth Server Base URL (Used inside external HTML)
                         </label>
-                        <input
-                          type="url"
-                          value={demoAuthServer}
-                          onChange={(e) => setDemoAuthServer(e.target.value)}
-                          className="w-full max-w-md px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="url"
+                            value={demoAuthServer}
+                            onChange={(e) => setDemoAuthServer(e.target.value)}
+                            className="w-full max-w-md px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setDemoAuthServer(PUBLIC_RENDER_URL)}
+                            className="px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md cursor-pointer"
+                          >
+                            Use Render URL
+                          </button>
+                        </div>
+                        {demoAuthServer.includes('ais-dev-') && (
+                          <p className="mt-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                            Note: <code className="font-mono">ais-dev-*.run.app</code> is a private AI Studio preview URL and blocks external <code className="font-mono">fetch()</code> calls with &quot;Failed to fetch&quot;. Use your public Render URL (<code className="font-mono">{PUBLIC_RENDER_URL}</code>) for Vercel/external sites.
+                          </p>
+                        )}
                       </div>
+                      <pre className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono overflow-x-auto max-h-64">
+                        {buildStandaloneHtmlDemo(demoAuthServer, app.clientId)}
+                      </pre>
                     </div>
                   )}
                 </div>

@@ -10,6 +10,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   syncUserProfileToFirestore,
   updateProfile,
 } from '../lib/firebase.ts';
@@ -125,6 +126,21 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
     }
   };
 
+  const completeOAuthAndRedirectBack = async () => {
+    if (!oauthParams || clientError) return;
+    const res = await platformApi.authorizeOAuth({
+      client_id: oauthParams.client_id,
+      redirect_uri: oauthParams.redirect_uri,
+      response_type: 'code',
+      scope: oauthParams.scope || 'openid profile email',
+      state: oauthParams.state,
+      nonce: oauthParams.nonce,
+      code_challenge: oauthParams.code_challenge,
+      code_challenge_method: oauthParams.code_challenge_method,
+    });
+    onOAuthSuccessRedirect(res.redirectUrl);
+  };
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -156,7 +172,11 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
           emailVerified: cred.user.emailVerified,
         });
         await onAuthenticated();
-        if (!oauthParams) onDone();
+        if (oauthParams && !clientError) {
+          await completeOAuthAndRedirectBack();
+        } else if (!oauthParams) {
+          onDone();
+        }
         return;
       }
 
@@ -170,7 +190,11 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
         emailVerified: cred.user.emailVerified,
       });
       await onAuthenticated();
-      if (!oauthParams) onDone();
+      if (oauthParams && !clientError) {
+        await completeOAuthAndRedirectBack();
+      } else if (!oauthParams) {
+        onDone();
+      }
     } catch (err: any) {
       setError(formatFirebaseAuthError(err));
     } finally {
@@ -193,7 +217,11 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
         emailVerified: cred.user.emailVerified,
       });
       await onAuthenticated();
-      if (!oauthParams) onDone();
+      if (oauthParams && !clientError) {
+        await completeOAuthAndRedirectBack();
+      } else if (!oauthParams) {
+        onDone();
+      }
     } catch (err: any) {
       setError(formatFirebaseAuthError(err));
     } finally {
@@ -330,21 +358,34 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
                 </ul>
               </div>
 
-              <div className="flex items-center gap-3 pt-2">
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleApproveOAuthConsent}
+                    className="flex-1 py-2.5 px-4 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    {busy ? 'Redirecting back...' : `Continue as ${user.displayName}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDone}
+                    className="py-2.5 px-4 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={handleApproveOAuthConsent}
-                  className="flex-1 py-2.5 px-4 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                  onClick={async () => {
+                    await signOut(auth);
+                    await onAuthenticated();
+                  }}
+                  className="w-full py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  {busy ? 'Issuing Authorization Code...' : 'Approve & Continue'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onDone}
-                  className="py-2.5 px-4 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Cancel
+                  Use a different account
                 </button>
               </div>
             </>
@@ -367,13 +408,26 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
             </span>
           </div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
-            {mode === 'login'
-              ? 'Sign in to VanguardAuth'
-              : mode === 'register'
-                ? 'Create your account'
-                : 'Reset your password'}
+            {oauthParams
+              ? `Sign in to ${clientMeta?.name || 'Application'}`
+              : mode === 'login'
+                ? 'Sign in to VanguardAuth'
+                : mode === 'register'
+                  ? 'Create your account'
+                  : 'Reset your password'}
           </h1>
+          {oauthParams && (
+            <p className="text-xs text-slate-500 font-mono break-all pt-1">
+              Returns to: {oauthParams.redirect_uri}
+            </p>
+          )}
         </div>
+
+        {oauthParams && clientError && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
+            {clientError}
+          </div>
+        )}
 
         {/* Mode Switcher */}
         <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">

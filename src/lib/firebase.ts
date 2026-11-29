@@ -22,7 +22,20 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+function resolveRuntimeFirebaseConfig() {
+  if (typeof window === 'undefined') return firebaseConfig;
+  const host = window.location.hostname;
+  const isAiStudioOrLocal =
+    host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app');
+  const customDomain = (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim();
+
+  if (!isAiStudioOrLocal && customDomain) {
+    return { ...firebaseConfig, authDomain: customDomain };
+  }
+  return firebaseConfig;
+}
+
+const app = initializeApp(resolveRuntimeFirebaseConfig());
 
 export const firebaseProjectId = firebaseConfig.projectId;
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
