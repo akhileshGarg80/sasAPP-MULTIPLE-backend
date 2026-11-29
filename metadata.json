@@ -1,0 +1,6 @@
+{
+  "name": "VanguardAuth — Centralized Auth & API Platform",
+  "description": "Centralized OAuth 2.0 / OIDC Authentication-as-a-Service platform with Firebase Authentication, MongoDB Atlas schemas, Developer Dashboard, and interactive OpenAPI documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

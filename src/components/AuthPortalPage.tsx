@@ -1,0 +1,458 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, KeyRound, Mail, ShieldAlert } from 'lucide-react';
+import { platformApi } from '../lib/api.ts';
+import {
+  auth,
+  createUserWithEmailAndPassword,
+  googleProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  syncUserProfileToFirestore,
+  updateProfile,
+} from '../lib/firebase.ts';
+import type { OAuthClientMetadata, UserProfile } from '../types/platform.ts';
+
+interface OAuthRequestParams {
+  client_id: string;
+  redirect_uri: string;
+  response_type: string;
+  scope?: string;
+  state?: string;
+  nonce?: string;
+  code_challenge?: string;
+  code_challenge_method?: 'S256' | 'plain' | '';
+}
+
+interface AuthPortalPageProps {
+  user: UserProfile | null;
+  oauthParams: OAuthRequestParams | null;
+  onAuthenticated: () => Promise<void>;
+  onOAuthSuccessRedirect: (redirectUrl: string) => void;
+  onDone: () => void;
+}
+
+type AuthMode = 'login' | 'register' | 'forgot';
+
+export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
+  user,
+  oauthParams,
+  onAuthenticated,
+  onOAuthSuccessRedirect,
+  onDone,
+}) => {
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [role, setRole] = useState<'user' | 'developer'>('developer');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [clientMeta, setClientMeta] = useState<OAuthClientMetadata | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!oauthParams?.client_id) {
+      setClientMeta(null);
+      setClientError(null);
+      return;
+    }
+    platformApi
+      .getOAuthClient(oauthParams.client_id)
+      .then((meta) => {
+        if (!meta.redirectUris.includes(oauthParams.redirect_uri)) {
+          setClientError('The requested redirect_uri is not on this application allowlist.');
+        } else {
+          setClientMeta(meta);
+          setClientError(null);
+        }
+      })
+      .catch((err) => {
+        setClientError(err instanceof Error ? err.message : 'Invalid OAuth client_id.');
+      });
+  }, [oauthParams]);
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+
+    try {
+      if (mode === 'forgot') {
+        await sendPasswordResetEmail(auth, email.trim());
+        setNotice('Password reset instructions sent if an account exists for that email.');
+        return;
+      }
+
+      if (mode === 'register') {
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (displayName.trim()) {
+          await updateProfile(cred.user, { displayName: displayName.trim() });
+        }
+        await sendEmailVerification(cred.user).catch(() => {});
+        await platformApi.syncSession();
+        if (role === 'developer') {
+          await platformApi.updateProfile({ role: 'developer', displayName: displayName.trim() });
+        }
+        await syncUserProfileToFirestore({
+          uid: cred.user.uid,
+          email: cred.user.email || email.trim(),
+          displayName: displayName.trim() || email.split('@')[0],
+          role,
+          emailVerified: cred.user.emailVerified,
+        });
+        await onAuthenticated();
+        if (!oauthParams) onDone();
+        return;
+      }
+
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      await platformApi.syncSession();
+      await syncUserProfileToFirestore({
+        uid: cred.user.uid,
+        email: cred.user.email || email.trim(),
+        displayName: cred.user.displayName || email.split('@')[0],
+        role: 'developer',
+        emailVerified: cred.user.emailVerified,
+      });
+      await onAuthenticated();
+      if (!oauthParams) onDone();
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        setError(
+          'Email/Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password). Google Sign-In works immediately below.'
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Authentication failed.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      await platformApi.syncSession();
+      await syncUserProfileToFirestore({
+        uid: cred.user.uid,
+        email: cred.user.email || '',
+        displayName: cred.user.displayName || 'Google User',
+        role: 'developer',
+        emailVerified: cred.user.emailVerified,
+      });
+      await onAuthenticated();
+      if (!oauthParams) onDone();
+    } catch (err: any) {
+      setError(err instanceof Error ? err.message : 'Google authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApproveOAuthConsent = async () => {
+    if (!oauthParams || !clientMeta) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await platformApi.authorizeOAuth({
+        client_id: oauthParams.client_id,
+        redirect_uri: oauthParams.redirect_uri,
+        response_type: 'code',
+        scope: oauthParams.scope || 'openid profile email',
+        state: oauthParams.state,
+        nonce: oauthParams.nonce,
+        code_challenge: oauthParams.code_challenge,
+        code_challenge_method: oauthParams.code_challenge_method,
+      });
+      onOAuthSuccessRedirect(res.redirectUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to issue authorization code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // OAuth Consent Screen when user is already authenticated
+  if (oauthParams && user) {
+    return (
+      <main className="max-w-lg mx-auto px-6 py-14">
+        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-6">
+          <div className="space-y-1">
+            <div className="text-xs font-medium text-slate-500">
+              VanguardAuth Central Consent · OAuth 2.0 + PKCE
+            </div>
+            <h1 className="font-display text-2xl font-bold text-slate-900">
+              {clientMeta ? `Authorize ${clientMeta.name}` : 'Authorization Request'}
+            </h1>
+            {clientMeta && (
+              <p className="text-sm text-slate-600">
+                <span className="font-mono text-xs text-slate-500">{clientMeta.websiteUrl}</span> wants to
+                verify your identity.
+              </p>
+            )}
+          </div>
+
+          {clientError && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{clientError}</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+              {error}
+            </div>
+          )}
+
+          {clientMeta && !clientError && (
+            <>
+              <div className="border-t border-b border-slate-200 py-4 space-y-3">
+                <div className="text-xs font-medium text-slate-500">Signed in as</div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">{user.displayName}</div>
+                    <div className="text-xs text-slate-500">{user.email}</div>
+                  </div>
+                  <span className="text-xs font-mono text-slate-500">{user.role}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-slate-500">Requested Scopes</div>
+                <ul className="space-y-2 text-sm text-slate-700">
+                  {(oauthParams.scope || 'openid profile email').split(' ').map((s) => (
+                    <li key={s} className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="font-mono text-xs text-slate-900">{s}</span>
+                      <span className="text-slate-500 text-xs">
+                        {s === 'openid'
+                          ? 'Verify identity via RS256 ID Token'
+                          : s === 'profile'
+                            ? 'Read display name and account role'
+                            : 'Read verified email address'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleApproveOAuthConsent}
+                  className="flex-1 py-2.5 px-4 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                >
+                  {busy ? 'Issuing Authorization Code...' : 'Approve & Continue'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onDone}
+                  className="py-2.5 px-4 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="max-w-md mx-auto px-6 py-12">
+      <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-6">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <KeyRound className="w-3.5 h-3.5 text-blue-600" />
+            <span>
+              {oauthParams
+                ? `Sign in to continue to ${clientMeta?.name || oauthParams.client_id}`
+                : 'Centralized Identity Portal'}
+            </span>
+          </div>
+          <h1 className="font-display text-2xl font-bold text-slate-900">
+            {mode === 'login'
+              ? 'Sign in to VanguardAuth'
+              : mode === 'register'
+                ? 'Create your account'
+                : 'Reset your password'}
+          </h1>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('login');
+              setError(null);
+              setNotice(null);
+            }}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              mode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('register');
+              setError(null);
+              setNotice(null);
+            }}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              mode === 'register'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Register
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('forgot');
+              setError(null);
+              setNotice(null);
+            }}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              mode === 'forgot' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Forgot Password
+          </button>
+        </div>
+
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 leading-relaxed">
+            {notice}
+          </div>
+        )}
+
+        {/* Primary Google Authentication */}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleGoogleLogin}
+          className="w-full py-2.5 px-4 border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+            />
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div className="relative flex items-center">
+          <div className="flex-grow border-t border-slate-200" />
+          <span className="px-3 text-xs text-slate-400">or with email</span>
+          <div className="flex-grow border-t border-slate-200" />
+        </div>
+
+        <form onSubmit={handleEmailSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Ada Lovelace"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Account Type</label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as 'user' | 'developer')}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="developer">Developer (Create Apps &amp; API Keys)</option>
+                  <option value="user">Standard End User</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Email Address</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="developer@company.com"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          {mode !== 'forgot' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Mail className="w-4 h-4" />
+            <span>
+              {busy
+                ? 'Processing...'
+                : mode === 'login'
+                  ? 'Sign In with Email'
+                  : mode === 'register'
+                    ? 'Create Account'
+                    : 'Send Password Reset Link'}
+            </span>
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+};

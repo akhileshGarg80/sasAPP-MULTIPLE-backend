@@ -1,0 +1,166 @@
+import crypto from 'node:crypto';
+import { dataStore, type ApplicationRecord } from '../repositories/dataStore.ts';
+import { hashSecret } from './oidcTokenService.ts';
+
+export function isValidHttpUrl(input: string): boolean {
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeApplicationForClient(app: ApplicationRecord) {
+  return {
+    appId: app.appId,
+    ownerUid: app.ownerUid,
+    name: app.name,
+    description: app.description,
+    websiteUrl: app.websiteUrl,
+    clientId: app.clientId,
+    clientSecretPrefix: app.clientSecretPrefix,
+    redirectUris: app.redirectUris,
+    corsOrigins: app.corsOrigins,
+    scopes: app.scopes,
+    authProviders: app.authProviders,
+    tokenTtlSeconds: app.tokenTtlSeconds,
+    status: app.status,
+    isSystemSandbox: app.ownerUid === 'platform_system',
+    createdAt: app.createdAt,
+    updatedAt: app.updatedAt,
+  };
+}
+
+export async function createDeveloperApplication(input: {
+  ownerUid: string;
+  name: string;
+  description?: string;
+  websiteUrl: string;
+  redirectUris: string[];
+  corsOrigins?: string[];
+  authProviders?: { emailPassword: boolean; google: boolean };
+}) {
+  if (!isValidHttpUrl(input.websiteUrl)) {
+    throw Object.assign(new Error('websiteUrl must be a valid http or https URL.'), { statusCode: 400 });
+  }
+  for (const uri of input.redirectUris) {
+    if (!isValidHttpUrl(uri)) {
+      throw Object.assign(new Error(`Invalid redirect URI: ${uri}`), { statusCode: 400 });
+    }
+  }
+
+  const appId = `app_${crypto.randomBytes(8).toString('hex')}`;
+  const clientId = `cid_${crypto.randomBytes(12).toString('hex')}`;
+  const rawSecret = `cs_live_${crypto.randomBytes(24).toString('base64url')}`;
+  const now = new Date().toISOString();
+
+  const origin = new URL(input.websiteUrl).origin;
+  const corsOrigins = Array.from(new Set([...(input.corsOrigins || []), origin]));
+
+  const app: ApplicationRecord = {
+    appId,
+    ownerUid: input.ownerUid,
+    name: input.name.trim(),
+    description: (input.description || '').trim(),
+    websiteUrl: input.websiteUrl.trim(),
+    clientId,
+    clientSecretHash: hashSecret(rawSecret),
+    clientSecretPrefix: rawSecret.slice(0, 14) + '...',
+    redirectUris: input.redirectUris,
+    corsOrigins,
+    scopes: ['openid', 'profile', 'email'],
+    authProviders: input.authProviders || { emailPassword: true, google: true },
+    tokenTtlSeconds: 3600,
+    status: 'active',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await dataStore.saveApplication(app);
+
+  return {
+    application: sanitizeApplicationForClient(app),
+    clientSecret: rawSecret,
+  };
+}
+
+export async function updateDeveloperApplication(
+  appId: string,
+  ownerUid: string,
+  updates: {
+    name?: string;
+    description?: string;
+    websiteUrl?: string;
+    redirectUris?: string[];
+    corsOrigins?: string[];
+    authProviders?: { emailPassword: boolean; google: boolean };
+  }
+) {
+  const app = await dataStore.findApplicationById(appId);
+  if (!app) throw Object.assign(new Error('Application not found.'), { statusCode: 404 });
+  if (app.ownerUid !== ownerUid) {
+    throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
+  }
+  if (app.status === 'revoked') {
+    throw Object.assign(new Error('Revoked applications cannot be modified.'), { statusCode: 400 });
+  }
+
+  if (updates.websiteUrl && !isValidHttpUrl(updates.websiteUrl)) {
+    throw Object.assign(new Error('Invalid websiteUrl.'), { statusCode: 400 });
+  }
+  if (updates.redirectUris) {
+    for (const uri of updates.redirectUris) {
+      if (!isValidHttpUrl(uri)) {
+        throw Object.assign(new Error(`Invalid redirect URI: ${uri}`), { statusCode: 400 });
+      }
+    }
+  }
+
+  const updated: ApplicationRecord = {
+    ...app,
+    name: updates.name?.trim() || app.name,
+    description: updates.description !== undefined ? updates.description.trim() : app.description,
+    websiteUrl: updates.websiteUrl?.trim() || app.websiteUrl,
+    redirectUris: updates.redirectUris || app.redirectUris,
+    corsOrigins: updates.corsOrigins || app.corsOrigins,
+    authProviders: updates.authProviders || app.authProviders,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await dataStore.saveApplication(updated);
+  return sanitizeApplicationForClient(updated);
+}
+
+export async function rotateApplicationSecret(appId: string, ownerUid: string) {
+  const app = await dataStore.findApplicationById(appId);
+  if (!app) throw Object.assign(new Error('Application not found.'), { statusCode: 404 });
+  if (app.ownerUid !== ownerUid) {
+    throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
+  }
+
+  const rawSecret = `cs_live_${crypto.randomBytes(24).toString('base64url')}`;
+  app.clientSecretHash = hashSecret(rawSecret);
+  app.clientSecretPrefix = rawSecret.slice(0, 14) + '...';
+  app.status = 'active';
+  app.updatedAt = new Date().toISOString();
+  await dataStore.saveApplication(app);
+
+  return {
+    application: sanitizeApplicationForClient(app),
+    clientSecret: rawSecret,
+  };
+}
+
+export async function revokeDeveloperApplication(appId: string, ownerUid: string) {
+  const app = await dataStore.findApplicationById(appId);
+  if (!app) throw Object.assign(new Error('Application not found.'), { statusCode: 404 });
+  if (app.ownerUid !== ownerUid) {
+    throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
+  }
+
+  app.status = 'revoked';
+  app.updatedAt = new Date().toISOString();
+  await dataStore.saveApplication(app);
+  return sanitizeApplicationForClient(app);
+}

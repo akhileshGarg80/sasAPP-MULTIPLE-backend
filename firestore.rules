@@ -1,0 +1,188 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'emailVerified', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'emailVerified', 'preferences', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['user', 'developer']
+        && data.emailVerified is bool
+        && (!('preferences' in data) || data.preferences is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data, appId) {
+      return data.keys().hasAll(['appId', 'ownerUid', 'name', 'websiteUrl', 'clientId', 'redirectUris', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['appId', 'ownerUid', 'name', 'websiteUrl', 'clientId', 'redirectUris', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.appId)
+        && data.appId == appId
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.websiteUrl is string && data.websiteUrl.size() >= 8 && data.websiteUrl.size() <= 500
+        && isValidId(data.clientId)
+        && data.redirectUris is list && data.redirectUris.size() >= 1 && data.redirectUris.size() <= 10
+        && data.redirectUris[0] is string && data.redirectUris[0].size() <= 500
+        && data.status in ['active', 'revoked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiKey(data, keyId) {
+      return data.keys().hasAll(['keyId', 'appId', 'ownerUid', 'name', 'prefix', 'status', 'createdAt'])
+        && data.keys().hasOnly(['keyId', 'appId', 'ownerUid', 'name', 'prefix', 'status', 'createdAt'])
+        && isValidId(data.keyId)
+        && data.keyId == keyId
+        && isValidId(data.appId)
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.prefix is string && data.prefix.size() >= 6 && data.prefix.size() <= 24
+        && data.status in ['active', 'revoked']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['logId', 'actorUid', 'eventType', 'outcome', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'eventType', 'outcome', 'createdAt'])
+        && isValidId(data.logId)
+        && data.logId == logId
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 64
+        && data.outcome in ['success', 'failure', 'blocked']
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (request.auth.uid == userId || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'emailVerified', 'preferences', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    match /applications/{appId} {
+      allow get: if isSignedIn() && isValidId(appId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(appId)
+        && isValidApplication(incoming(), appId)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(appId)
+        && isValidApplication(incoming(), appId)
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && existing().status != 'revoked'
+        && incoming().appId == existing().appId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'websiteUrl', 'redirectUris', 'status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(appId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /apiKeys/{keyId} {
+      allow get: if isSignedIn() && isValidId(keyId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(keyId)
+        && isValidApiKey(incoming(), keyId)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/applications/$(incoming().appId))
+        && get(/databases/$(database)/documents/applications/$(incoming().appId)).data.ownerUid == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(keyId)
+        && isValidApiKey(incoming(), keyId)
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && existing().status != 'revoked'
+        && incoming().keyId == existing().keyId
+        && incoming().appId == existing().appId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().prefix == existing().prefix
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(keyId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().actorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.actorUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

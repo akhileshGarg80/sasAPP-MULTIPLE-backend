@@ -1,0 +1,213 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { getAuditLogs, getUsageAnalytics } from '../../controllers/analyticsController.ts';
+import { createApiKey, deleteApiKey, listApiKeys } from '../../controllers/apiKeyController.ts';
+import {
+  createApplication,
+  listApplications,
+  revokeApplication,
+  rotateSecret,
+  updateApplication,
+} from '../../controllers/applicationController.ts';
+import {
+  forgotPassword,
+  getGoogleAuthConfig,
+  loginUser,
+  logoutUser,
+  registerUser,
+  resetPassword,
+  syncFirebaseSession,
+  verifyEmail,
+} from '../../controllers/authController.ts';
+import {
+  authorizeOAuth,
+  getOAuthClientMetadata,
+  refreshAliasEndpoint,
+  revokeTokenEndpoint,
+  tokenEndpoint,
+  userInfoEndpoint,
+} from '../../controllers/oauthController.ts';
+import {
+  getCurrentUser,
+  listUserSessions,
+  revokeUserSession,
+  updateCurrentUser,
+} from '../../controllers/userController.ts';
+import { optionalApiKey, requireAuth, requireDeveloperRole } from '../../middleware/authMiddleware.ts';
+import { rateLimitMiddleware } from '../../middleware/securityMiddleware.ts';
+import { validateBody } from '../../middleware/validateMiddleware.ts';
+import { dataStore } from '../../repositories/dataStore.ts';
+import { buildOpenApiSpec } from '../../services/openApiService.ts';
+
+const router = Router();
+
+// Strict rate limit for auth mutations
+const authRateLimit = rateLimitMiddleware(30, 15 * 60 * 1000);
+
+// Validation schemas
+const registerSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(8).max(128),
+  displayName: z.string().min(1).max(120),
+  role: z.enum(['user', 'developer']).optional(),
+});
+
+const loginSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(1).max(128),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email().max(254),
+});
+
+const resetPasswordSchema = z.object({
+  oobCode: z.string().min(4).max(512),
+  newPassword: z.string().min(8).max(128),
+});
+
+const verifyEmailSchema = z.object({
+  idToken: z.string().min(10).optional(),
+  oobCode: z.string().min(4).optional(),
+});
+
+const updateProfileSchema = z.object({
+  displayName: z.string().min(1).max(120).optional(),
+  role: z.enum(['user', 'developer']).optional(),
+  preferences: z
+    .object({
+      theme: z.enum(['light', 'system']).optional(),
+      securityAlerts: z.boolean().optional(),
+      mfaEnforced: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+const createAppSchema = z.object({
+  name: z.string().min(2).max(100),
+  description: z.string().max(300).optional(),
+  websiteUrl: z.string().url().max(500),
+  redirectUris: z.array(z.string().url().max(500)).min(1).max(10),
+  corsOrigins: z.array(z.string().url().max(500)).max(10).optional(),
+  authProviders: z
+    .object({
+      emailPassword: z.boolean(),
+      google: z.boolean(),
+    })
+    .optional(),
+});
+
+const updateAppSchema = createAppSchema.partial();
+
+const createApiKeySchema = z.object({
+  appId: z.string().min(4).max(128),
+  name: z.string().min(2).max(80),
+  scopes: z.array(z.string().min(2).max(64)).max(10).optional(),
+});
+
+const oauthAuthorizeSchema = z.object({
+  client_id: z.string().min(4).max(128),
+  redirect_uri: z.string().url().max(500),
+  response_type: z.literal('code'),
+  scope: z.string().max(200).optional(),
+  state: z.string().max(256).optional(),
+  nonce: z.string().max(256).optional(),
+  code_challenge: z.string().max(256).optional(),
+  code_challenge_method: z.enum(['S256', 'plain', '']).optional(),
+});
+
+const oauthTokenSchema = z.object({
+  grant_type: z.enum(['authorization_code', 'refresh_token']),
+  code: z.string().max(256).optional(),
+  client_id: z.string().max(128).optional(),
+  client_secret: z.string().max(256).optional(),
+  redirect_uri: z.string().url().max(500).optional(),
+  code_verifier: z.string().max(256).optional(),
+  refresh_token: z.string().max(512).optional(),
+});
+
+const refreshAliasSchema = z.object({
+  refresh_token: z.string().min(8).max(512),
+  client_id: z.string().max(128).optional(),
+});
+
+const revokeTokenSchema = z.object({
+  token: z.string().min(8).max(512),
+});
+
+// Health & OpenAPI Spec
+router.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'vanguard-auth-platform',
+    storageMode: dataStore.getStorageMode(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+router.get('/openapi.json', (req, res) => {
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+  const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'localhost:3000';
+  const baseUrl = `${proto.split(',')[0].trim()}://${host.split(',')[0].trim()}`;
+  res.json(buildOpenApiSpec(baseUrl));
+});
+
+// Authentication Service
+router.post('/auth/register', authRateLimit, validateBody(registerSchema), registerUser);
+router.post('/auth/login', authRateLimit, validateBody(loginSchema), loginUser);
+router.post('/auth/session', requireAuth, syncFirebaseSession);
+router.get('/auth/google', getGoogleAuthConfig);
+router.post('/auth/logout', requireAuth, logoutUser);
+router.post('/auth/forgot-password', authRateLimit, validateBody(forgotPasswordSchema), forgotPassword);
+router.post('/auth/reset-password', authRateLimit, validateBody(resetPasswordSchema), resetPassword);
+router.post('/auth/verify-email', authRateLimit, validateBody(verifyEmailSchema), verifyEmail);
+
+// User Management Service
+router.get('/users/me', optionalApiKey, requireAuth, getCurrentUser);
+router.patch('/users/me', requireAuth, validateBody(updateProfileSchema), updateCurrentUser);
+router.get('/users/me/sessions', requireAuth, listUserSessions);
+router.delete('/users/me/sessions/:id', requireAuth, revokeUserSession);
+
+// Application Management Service (Developer RBAC)
+router.get('/applications', requireAuth, requireDeveloperRole, listApplications);
+router.post(
+  '/applications',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(createAppSchema),
+  createApplication
+);
+router.patch(
+  '/applications/:id',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(updateAppSchema),
+  updateApplication
+);
+router.post('/applications/:id/rotate-secret', requireAuth, requireDeveloperRole, rotateSecret);
+router.delete('/applications/:id', requireAuth, requireDeveloperRole, revokeApplication);
+
+// API Keys Service
+router.get('/api-keys', requireAuth, requireDeveloperRole, listApiKeys);
+router.post(
+  '/api-keys',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(createApiKeySchema),
+  createApiKey
+);
+router.delete('/api-keys/:id', requireAuth, requireDeveloperRole, deleteApiKey);
+
+// OAuth 2.0 / OIDC Service
+router.get('/oauth/client/:clientId', getOAuthClientMetadata);
+router.post('/oauth/authorize', requireAuth, validateBody(oauthAuthorizeSchema), authorizeOAuth);
+router.post('/oauth/token', authRateLimit, validateBody(oauthTokenSchema), tokenEndpoint);
+router.post('/tokens/refresh', authRateLimit, validateBody(refreshAliasSchema), refreshAliasEndpoint);
+router.post('/oauth/revoke', authRateLimit, validateBody(revokeTokenSchema), revokeTokenEndpoint);
+router.get('/oauth/userinfo', optionalApiKey, requireAuth, userInfoEndpoint);
+
+// Analytics & Audit Service
+router.get('/analytics/usage', requireAuth, getUsageAnalytics);
+router.get('/audit-logs', requireAuth, getAuditLogs);
+
+export default router;

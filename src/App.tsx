@@ -1,0 +1,191 @@
+import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { AccountPortalPage } from './components/AccountPortalPage.tsx';
+import { ApiDocsPage } from './components/ApiDocsPage.tsx';
+import { ArchitecturePage } from './components/ArchitecturePage.tsx';
+import { AuthPortalPage } from './components/AuthPortalPage.tsx';
+import { DeveloperConsolePage } from './components/DeveloperConsolePage.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { OAuthPlaygroundPage } from './components/OAuthPlaygroundPage.tsx';
+import { OverviewPage } from './components/OverviewPage.tsx';
+import { TopNav, type NavTab } from './components/TopNav.tsx';
+import { platformApi } from './lib/api.ts';
+import { auth } from './lib/firebase.ts';
+import type { UserProfile } from './types/platform.ts';
+
+interface OAuthRequestParams {
+  client_id: string;
+  redirect_uri: string;
+  response_type: string;
+  scope?: string;
+  state?: string;
+  nonce?: string;
+  code_challenge?: string;
+  code_challenge_method?: 'S256' | 'plain' | '';
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [storageMode, setStorageMode] = useState<'mongodb' | 'memory'>('memory');
+  const [oauthParams, setOauthParams] = useState<OAuthRequestParams | null>(null);
+  const [callbackCode, setCallbackCode] = useState<string | null>(null);
+  const [callbackState, setCallbackState] = useState<string | null>(null);
+  const [playgroundClientId, setPlaygroundClientId] = useState<string | null>(null);
+
+  const syncCurrentUser = useCallback(async () => {
+    if (!auth.currentUser) {
+      setUser(null);
+      return;
+    }
+    try {
+      const res = await platformApi.syncSession();
+      setUser(res.user);
+    } catch {
+      setUser(null);
+    }
+  }, []);
+
+  // Parse initial URL routes (/oauth/authorize or /oauth/callback)
+  useEffect(() => {
+    const { pathname, search } = window.location;
+    const params = new URLSearchParams(search);
+
+    if (pathname === '/oauth/authorize' && params.get('client_id') && params.get('redirect_uri')) {
+      setOauthParams({
+        client_id: params.get('client_id') || '',
+        redirect_uri: params.get('redirect_uri') || '',
+        response_type: params.get('response_type') || 'code',
+        scope: params.get('scope') || 'openid profile email',
+        state: params.get('state') || undefined,
+        nonce: params.get('nonce') || undefined,
+        code_challenge: params.get('code_challenge') || undefined,
+        code_challenge_method: (params.get('code_challenge_method') as 'S256' | 'plain') || undefined,
+      });
+      setActiveTab('auth');
+    } else if (pathname === '/oauth/callback' && params.get('code')) {
+      setCallbackCode(params.get('code'));
+      setCallbackState(params.get('state'));
+      setActiveTab('playground');
+    }
+
+    platformApi
+      .getHealth()
+      .then((h) => setStorageMode(h.storageMode))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        await syncCurrentUser();
+      } else {
+        setUser(null);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, [syncCurrentUser]);
+
+  const handleNavigate = (tab: NavTab) => {
+    setActiveTab(tab);
+    if (tab !== 'auth') {
+      setOauthParams(null);
+    }
+  };
+
+  const handleOAuthRedirect = (redirectUrl: string) => {
+    try {
+      const target = new URL(redirectUrl);
+      // If callback targets this same origin /oauth/callback, handle in-SPA for seamless playground testing
+      if (target.origin === window.location.origin && target.pathname === '/oauth/callback') {
+        const code = target.searchParams.get('code');
+        const state = target.searchParams.get('state');
+        window.history.replaceState({}, '', `/oauth/callback${target.search}`);
+        setCallbackCode(code);
+        setCallbackState(state);
+        setOauthParams(null);
+        setActiveTab('playground');
+        return;
+      }
+      window.location.assign(redirectUrl);
+    } catch {
+      window.location.assign(redirectUrl);
+    }
+  };
+
+  return (
+    <ErrorBoundary>
+      <div className="min-h-screen bg-slate-50 text-slate-900">
+        <TopNav activeTab={activeTab} onNavigate={handleNavigate} user={user} />
+
+        {!authReady ? (
+          <div className="max-w-7xl mx-auto px-6 py-16 text-sm text-slate-500">
+            Initializing platform identity session...
+          </div>
+        ) : (
+          <>
+            {activeTab === 'overview' && (
+              <OverviewPage user={user} storageMode={storageMode} onNavigate={handleNavigate} />
+            )}
+
+            {activeTab === 'auth' && (
+              <AuthPortalPage
+                user={user}
+                oauthParams={oauthParams}
+                onAuthenticated={syncCurrentUser}
+                onOAuthSuccessRedirect={handleOAuthRedirect}
+                onDone={() => handleNavigate('console')}
+              />
+            )}
+
+            {activeTab === 'account' && user && (
+              <AccountPortalPage
+                user={user}
+                onProfileUpdated={syncCurrentUser}
+                onSignedOut={() => {
+                  setUser(null);
+                  handleNavigate('overview');
+                }}
+              />
+            )}
+
+            {activeTab === 'console' && (
+              <DeveloperConsolePage
+                user={user}
+                onNavigate={handleNavigate}
+                onLaunchPlaygroundWithClient={(cid) => {
+                  setPlaygroundClientId(cid);
+                  handleNavigate('playground');
+                }}
+              />
+            )}
+
+            {activeTab === 'playground' && (
+              <OAuthPlaygroundPage
+                user={user}
+                initialClientId={playgroundClientId}
+                callbackCode={callbackCode}
+                callbackState={callbackState}
+                onStartAuthorize={(params) => {
+                  setOauthParams(params);
+                  setActiveTab('auth');
+                }}
+                onClearCallback={() => {
+                  setCallbackCode(null);
+                  setCallbackState(null);
+                  window.history.replaceState({}, '', '/');
+                }}
+              />
+            )}
+
+            {activeTab === 'docs' && <ApiDocsPage />}
+
+            {activeTab === 'architecture' && <ArchitecturePage storageMode={storageMode} />}
+          </>
+        )}
+      </div>
+    </ErrorBoundary>
+  );
+}

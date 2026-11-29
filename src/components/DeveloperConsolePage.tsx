@@ -1,0 +1,802 @@
+import React, { useEffect, useState } from 'react';
+import { Copy, Key, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
+import { platformApi } from '../lib/api.ts';
+import type {
+  AuditLogRecord,
+  DeveloperApiKey,
+  DeveloperApplication,
+  UsageAnalytics,
+  UserProfile,
+} from '../types/platform.ts';
+import type { NavTab } from './TopNav.tsx';
+
+interface DeveloperConsolePageProps {
+  user: UserProfile | null;
+  onNavigate: (tab: NavTab) => void;
+  onLaunchPlaygroundWithClient: (clientId: string) => void;
+}
+
+type ConsoleSection = 'applications' | 'api-keys' | 'analytics';
+
+export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
+  user,
+  onNavigate,
+  onLaunchPlaygroundWithClient,
+}) => {
+  const [section, setSection] = useState<ConsoleSection>('applications');
+  const [apps, setApps] = useState<DeveloperApplication[]>([]);
+  const [apiKeys, setApiKeys] = useState<DeveloperApiKey[]>([]);
+  const [analytics, setAnalytics] = useState<UsageAnalytics | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [revealedSecret, setRevealedSecret] = useState<{ label: string; value: string } | null>(null);
+  const [copiedFlag, setCopiedFlag] = useState<string | null>(null);
+
+  // Create App form
+  const [showCreateApp, setShowCreateApp] = useState(false);
+  const [appName, setAppName] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('https://mywebsite.example.com');
+  const [redirectUri, setRedirectUri] = useState(`${window.location.origin}/oauth/callback`);
+  const [appDesc, setAppDesc] = useState('');
+
+  // Create API Key form
+  const [showCreateKey, setShowCreateKey] = useState(false);
+  const [selectedAppId, setSelectedAppId] = useState('');
+  const [keyName, setKeyName] = useState('');
+
+  // Audit filter
+  const [logSearch, setLogSearch] = useState('');
+  const [logOutcomeFilter, setLogOutcomeFilter] = useState<'all' | 'success' | 'failure' | 'blocked'>('all');
+
+  const loadConsoleData = async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [appsRes, keysRes, usageRes, logsRes] = await Promise.all([
+        platformApi.listApplications(),
+        platformApi.listApiKeys(),
+        platformApi.getUsageAnalytics(),
+        platformApi.getAuditLogs(50),
+      ]);
+      setApps(appsRes.applications);
+      setApiKeys(keysRes.apiKeys);
+      setAnalytics(usageRes);
+      setAuditLogs(logsRes.logs);
+      if (!selectedAppId && appsRes.applications.length > 0) {
+        const ownApp = appsRes.applications.find((a) => !a.isSystemSandbox) || appsRes.applications[0];
+        setSelectedAppId(ownApp.appId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load Developer Console.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user && (user.role === 'developer' || user.role === 'admin')) {
+      void loadConsoleData();
+    }
+  }, [user]);
+
+  const copyValue = async (label: string, val: string) => {
+    await navigator.clipboard.writeText(val);
+    setCopiedFlag(label);
+    setTimeout(() => setCopiedFlag(null), 1800);
+  };
+
+  const handleCreateApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await platformApi.createApplication({
+        name: appName,
+        description: appDesc,
+        websiteUrl,
+        redirectUris: redirectUri
+          .split(',')
+          .map((u) => u.trim())
+          .filter(Boolean),
+      });
+      setRevealedSecret({
+        label: `Client Secret for ${res.application.name} (shown once)`,
+        value: res.clientSecret,
+      });
+      setAppName('');
+      setAppDesc('');
+      setShowCreateApp(false);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create application.');
+    }
+  };
+
+  const handleRotateSecret = async (appId: string, name: string) => {
+    setError(null);
+    try {
+      const res = await platformApi.rotateApplicationSecret(appId);
+      setRevealedSecret({
+        label: `Rotated Client Secret for ${name} (shown once)`,
+        value: res.clientSecret,
+      });
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rotate secret.');
+    }
+  };
+
+  const handleRevokeApp = async (appId: string) => {
+    setError(null);
+    try {
+      await platformApi.revokeApplication(appId);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke application.');
+    }
+  };
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await platformApi.createApiKey({
+        appId: selectedAppId,
+        name: keyName,
+        scopes: ['read:users', 'verify:tokens'],
+      });
+      setRevealedSecret({
+        label: `API Key "${res.apiKey.name}" (copy now — never displayed again)`,
+        value: res.plaintextKey,
+      });
+      setKeyName('');
+      setShowCreateKey(false);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create API key.');
+    }
+  };
+
+  const handleRevokeKey = async (keyId: string) => {
+    setError(null);
+    try {
+      await platformApi.revokeApiKey(keyId);
+      await loadConsoleData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke API key.');
+    }
+  };
+
+  if (!user) {
+    return (
+      <main className="max-w-3xl mx-auto px-6 py-16">
+        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-4">
+          <h1 className="font-display text-2xl font-bold text-slate-900">Developer Console</h1>
+          <p className="text-sm text-slate-600">
+            Sign in to register external websites, generate OAuth 2.0 client credentials, issue API
+            keys, and monitor API traffic.
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('auth')}
+            className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+          >
+            Sign In to Continue
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (user.role !== 'developer' && user.role !== 'admin') {
+    return (
+      <main className="max-w-3xl mx-auto px-6 py-16">
+        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-4">
+          <h1 className="font-display text-2xl font-bold text-slate-900">Developer Role Required</h1>
+          <p className="text-sm text-slate-600">
+            Your account is currently a standard user. Switch to a Developer account in Account Settings
+            to register applications and API keys.
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('account')}
+            className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+          >
+            Go to Account Settings
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const filteredLogs = auditLogs.filter((log) => {
+    const matchesOutcome = logOutcomeFilter === 'all' || log.outcome === logOutcomeFilter;
+    const matchesText =
+      !logSearch ||
+      log.eventType.toLowerCase().includes(logSearch.toLowerCase()) ||
+      (log.appId || '').toLowerCase().includes(logSearch.toLowerCase());
+    return matchesOutcome && matchesText;
+  });
+
+  return (
+    <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+      {/* Workspace Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <div className="text-xs text-slate-500">
+            Developer Console · {user.email}
+          </div>
+          <h1 className="font-display text-2xl font-bold text-slate-900 mt-1">
+            Applications, Credentials &amp; Telemetry
+          </h1>
+        </div>
+
+        {/* Segmented Control */}
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+          <button
+            type="button"
+            onClick={() => setSection('applications')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'applications'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Applications ({apps.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('api-keys')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'api-keys'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            API Keys ({apiKeys.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('analytics')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'analytics'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Usage &amp; Audit Logs
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">{error}</div>
+      )}
+
+      {/* One-Time Credential Reveal Banner */}
+      {revealedSecret && (
+        <div className="bg-slate-900 text-slate-100 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-medium text-amber-300">{revealedSecret.label}</div>
+            <div className="font-mono text-sm break-all">{revealedSecret.value}</div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => copyValue('secret', revealedSecret.value)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{copiedFlag === 'secret' ? 'Copied' : 'Copy Secret'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRevealedSecret(null)}
+              className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: APPLICATIONS */}
+      {section === 'applications' && (
+        <section className="space-y-6">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-600">
+              Each registered application receives a unique App ID, Client ID, hashed Client Secret,
+              and strict redirect URI allowlist.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCreateApp((v) => !v)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Application</span>
+            </button>
+          </div>
+
+          {showCreateApp && (
+            <form
+              onSubmit={handleCreateApp}
+              className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+            >
+              <h2 className="font-display text-lg font-semibold text-slate-900">
+                Register External Application
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Application Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={appName}
+                    onChange={(e) => setAppName(e.target.value)}
+                    placeholder="MyWebsite Production"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Website URL</label>
+                  <input
+                    type="url"
+                    required
+                    value={websiteUrl}
+                    onChange={(e) => setWebsiteUrl(e.target.value)}
+                    placeholder="https://mywebsite.com"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Allowed Redirect URIs (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={redirectUri}
+                    onChange={(e) => setRedirectUri(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Description (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={appDesc}
+                    onChange={(e) => setAppDesc(e.target.value)}
+                    placeholder="Customer web portal authentication client"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+                >
+                  Generate Client Credentials
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateApp(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {loading ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-sm text-slate-500">
+              Loading applications...
+            </div>
+          ) : apps.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+              <p className="text-sm text-slate-600">No applications registered yet.</p>
+              <button
+                type="button"
+                onClick={() => setShowCreateApp(true)}
+                className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg cursor-pointer"
+              >
+                Create First Application
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {apps.map((app) => (
+                <div
+                  key={app.appId}
+                  className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                        <span
+                          className={
+                            app.status === 'active'
+                              ? 'text-emerald-700 font-medium'
+                              : 'text-red-700 font-medium'
+                          }
+                        >
+                          {app.status === 'active' ? 'Active' : 'Revoked'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{app.isSystemSandbox ? 'Reference Sandbox' : 'Developer App'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">{app.appId}</span>
+                      </div>
+                      <h3 className="font-display text-lg font-semibold text-slate-900 mt-1">
+                        {app.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">{app.websiteUrl}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {app.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={() => onLaunchPlaygroundWithClient(app.clientId)}
+                          className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          Test OAuth Flow
+                        </button>
+                      )}
+                      {!app.isSystemSandbox && app.status === 'active' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleRotateSecret(app.appId, app.name)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Rotate Secret</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeApp(app.appId)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            <ShieldOff className="w-3 h-3" />
+                            <span>Revoke</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-4 text-xs">
+                    <div>
+                      <div className="text-slate-500 mb-1">Client ID</div>
+                      <div className="flex items-center gap-2 font-mono text-slate-900">
+                        <span className="truncate">{app.clientId}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyValue(app.clientId, app.clientId)}
+                          className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                          title="Copy Client ID"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        {copiedFlag === app.clientId && (
+                          <span className="text-emerald-600">Copied</span>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 mb-1">Client Secret Prefix</div>
+                      <div className="font-mono text-slate-700">{app.clientSecretPrefix}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 mb-1">Allowed Redirect URIs</div>
+                      <div className="font-mono text-slate-700 truncate" title={app.redirectUris.join(', ')}>
+                        {app.redirectUris.join(', ')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SECTION: API KEYS */}
+      {section === 'api-keys' && (
+        <section className="space-y-6">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-600">
+              Issue scoped <code className="font-mono text-xs">x-api-key</code> credentials for
+              backend-to-backend integration and telemetry attribution.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCreateKey((v) => !v)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Key className="w-3.5 h-3.5" />
+              <span>Generate API Key</span>
+            </button>
+          </div>
+
+          {showCreateKey && (
+            <form
+              onSubmit={handleCreateKey}
+              className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+            >
+              <h2 className="font-display text-lg font-semibold text-slate-900">Create Scoped API Key</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Application</label>
+                  <select
+                    value={selectedAppId}
+                    onChange={(e) => setSelectedAppId(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    {apps
+                      .filter((a) => !a.isSystemSandbox && a.status === 'active')
+                      .map((a) => (
+                        <option key={a.appId} value={a.appId}>
+                          {a.name} ({a.clientId})
+                        </option>
+                      ))}
+                  </select>
+                  {apps.filter((a) => !a.isSystemSandbox && a.status === 'active').length === 0 && (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Create an active Developer Application first before generating an API key.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Key Label</label>
+                  <input
+                    type="text"
+                    required
+                    value={keyName}
+                    onChange={(e) => setKeyName(e.target.value)}
+                    placeholder="Production Backend Server"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={!selectedAppId || apps.filter((a) => !a.isSystemSandbox && a.status === 'active').length === 0}
+                  className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg cursor-pointer"
+                >
+                  Create Key
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateKey(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            {apiKeys.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                No API keys generated yet. Create an application, then generate a scoped API key.
+              </div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Name</th>
+                    <th className="py-3 px-4 font-medium">Prefix</th>
+                    <th className="py-3 px-4 font-medium">Scopes</th>
+                    <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 font-medium">Created</th>
+                    <th className="py-3 px-4 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {apiKeys.map((k) => (
+                    <tr key={k.keyId} className="hover:bg-slate-50">
+                      <td className="py-3 px-4 font-medium text-slate-900">{k.name}</td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-700">{k.prefix}</td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-600">
+                        {k.scopes.join(', ')}
+                      </td>
+                      <td className="py-3 px-4 text-xs">
+                        <span
+                          className={
+                            k.status === 'active'
+                              ? 'text-emerald-700 font-medium'
+                              : 'text-red-700 font-medium'
+                          }
+                        >
+                          {k.status === 'active' ? 'Active' : 'Revoked'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-500 tabular-nums">
+                        {new Date(k.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {k.status === 'active' && (
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeKey(k.keyId)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Revoke</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION: ANALYTICS & AUDIT LOGS */}
+      {section === 'analytics' && (
+        <section className="space-y-8">
+          {/* Metrics Summary */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 bg-white border border-slate-200 rounded-xl p-6">
+            <div>
+              <div className="text-xs text-slate-500">Tracked Requests</div>
+              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                {analytics?.totalRequests ?? 0}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-500">Success Rate</div>
+              <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
+                {analytics?.successRate ?? 100}%
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-500">Avg Latency</div>
+              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                {analytics?.avgLatencyMs ?? 0} ms
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-500">4xx / 5xx Responses</div>
+              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                {analytics?.errorCount ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {/* Endpoint Breakdown */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-slate-900">
+                Endpoint Traffic Breakdown
+              </h2>
+              <button
+                type="button"
+                onClick={loadConsoleData}
+                className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer"
+              >
+                Refresh Metrics
+              </button>
+            </div>
+            {!analytics || analytics.byEndpoint.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">No API traffic recorded yet.</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                  <tr>
+                    <th className="py-2.5 px-6 font-medium">Endpoint</th>
+                    <th className="py-2.5 px-6 text-right font-medium">Requests</th>
+                    <th className="py-2.5 px-6 text-right font-medium">Errors</th>
+                    <th className="py-2.5 px-6 text-right font-medium">Avg Latency</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {analytics.byEndpoint.map((row) => (
+                    <tr key={row.endpoint} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-6 font-mono text-xs text-slate-900">{row.endpoint}</td>
+                      <td className="py-2.5 px-6 text-right font-mono text-xs tabular-nums">
+                        {row.count}
+                      </td>
+                      <td className="py-2.5 px-6 text-right font-mono text-xs tabular-nums">
+                        {row.errors}
+                      </td>
+                      <td className="py-2.5 px-6 text-right font-mono text-xs tabular-nums">
+                        {row.avgLatencyMs} ms
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Security Audit Logs */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="font-display text-base font-semibold text-slate-900">
+                Security Audit Logs
+              </h2>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Filter by event or app..."
+                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                />
+                <select
+                  value={logOutcomeFilter}
+                  onChange={(e) => setLogOutcomeFilter(e.target.value as any)}
+                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="all">All Outcomes</option>
+                  <option value="success">Success</option>
+                  <option value="failure">Failure</option>
+                  <option value="blocked">Blocked</option>
+                </select>
+              </div>
+            </div>
+            {filteredLogs.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">No matching audit events found.</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                  <tr>
+                    <th className="py-2.5 px-6 font-medium">Event Type</th>
+                    <th className="py-2.5 px-6 font-medium">Outcome</th>
+                    <th className="py-2.5 px-6 font-medium">App ID</th>
+                    <th className="py-2.5 px-6 text-right font-medium">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredLogs.map((log) => (
+                    <tr key={log.logId} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-6 font-mono text-xs text-slate-900">{log.eventType}</td>
+                      <td className="py-2.5 px-6 text-xs">
+                        <span
+                          className={
+                            log.outcome === 'success'
+                              ? 'text-emerald-700 font-medium'
+                              : log.outcome === 'blocked'
+                                ? 'text-amber-700 font-medium'
+                                : 'text-red-700 font-medium'
+                          }
+                        >
+                          {log.outcome === 'success'
+                            ? 'Success'
+                            : log.outcome === 'blocked'
+                              ? 'Blocked'
+                              : 'Failure'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-6 font-mono text-xs text-slate-500">
+                        {log.appId || 'central'}
+                      </td>
+                      <td className="py-2.5 px-6 text-right font-mono text-xs text-slate-500 tabular-nums">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+};

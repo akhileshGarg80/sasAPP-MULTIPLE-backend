@@ -1,0 +1,110 @@
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: 'user' | 'developer' | 'admin';
+  emailVerified: boolean;
+  preferences: {
+    theme: 'light' | 'system';
+    securityAlerts: boolean;
+    mfaEnforced: boolean;
+  };
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeveloperApplication {
+  appId: string;
+  ownerUid: string;
+  name: string;
+  description: string;
+  websiteUrl: string;
+  clientId: string;
+  clientSecretPrefix: string;
+  redirectUris: string[];
+  corsOrigins: string[];
+  scopes: string[];
+  authProviders: {
+    emailPassword: boolean;
+    google: boolean;
+  };
+  tokenTtlSeconds: number;
+  status: 'active' | 'revoked';
+  isSystemSandbox?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeveloperApiKey {
+  keyId: string;
+  appId: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  status: 'active' | 'revoked';
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface SessionRecord {
+  sessionId: string;
+  uid: string;
+  clientId: string;
+  userAgent: string;
+  ipAddress: string;
+  active: boolean;
+  lastSeenAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface AuditLogRecord {
+  logId: string;
+  actorUid: string;
+  appId: string | null;
+  eventType: string;
+  outcome: 'success' | 'failure' | 'blocked';
+  ipAddress: string;
+  userAgent: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface UsageAnalytics {
+  totalRequests: number;
+  successCount: number;
+  errorCount: number;
+  successRate: number;
+  avgLatencyMs: number;
+  byEndpoint: Array<{
+    endpoint: string;
+    count: number;
+    errors: number;
+    avgLatencyMs: number;
+  }>;
+  recentRequests: Array<{
+    metricId: string;
+    appId: string;
+    endpoint: string;
+    method: string;
+    statusCode: number;
+    latencyMs: number;
+    createdAt: string;
+  }>;
+}
+
+export interface OAuthClientMetadata {
+  clientId: string;
+  name: string;
+  description: string;
+  websiteUrl: string;
+  redirectUris: string[];
+  scopes: string[];
+  authProviders: {
+    emailPassword: boolean;
+    google: boolean;
+  };
+}

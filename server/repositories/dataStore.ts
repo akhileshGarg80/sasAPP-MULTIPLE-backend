@@ -1,0 +1,655 @@
+import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import { env } from '../config/env.ts';
+import {
+  ApiKeyModel,
+  ApiUsageMetricModel,
+  ApplicationModel,
+  AuditLogModel,
+  OAuthCodeModel,
+  RefreshTokenModel,
+  SessionModel,
+  UserProfileModel,
+} from '../models/schemas.ts';
+
+export interface UserProfileRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: 'user' | 'developer' | 'admin';
+  emailVerified: boolean;
+  preferences: {
+    theme: 'light' | 'system';
+    securityAlerts: boolean;
+    mfaEnforced: boolean;
+  };
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationRecord {
+  appId: string;
+  ownerUid: string;
+  name: string;
+  description: string;
+  websiteUrl: string;
+  clientId: string;
+  clientSecretHash: string;
+  clientSecretPrefix: string;
+  redirectUris: string[];
+  corsOrigins: string[];
+  scopes: string[];
+  authProviders: {
+    emailPassword: boolean;
+    google: boolean;
+  };
+  tokenTtlSeconds: number;
+  status: 'active' | 'revoked';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiKeyRecord {
+  keyId: string;
+  appId: string;
+  ownerUid: string;
+  name: string;
+  prefix: string;
+  keyHash: string;
+  scopes: string[];
+  status: 'active' | 'revoked';
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface OAuthCodeRecord {
+  code: string;
+  clientId: string;
+  uid: string;
+  redirectUri: string;
+  scope: string;
+  state: string;
+  nonce: string;
+  codeChallenge: string;
+  codeChallengeMethod: 'S256' | 'plain' | '';
+  consumed: boolean;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface RefreshTokenRecord {
+  tokenHash: string;
+  tokenFamily: string;
+  clientId: string;
+  uid: string;
+  scope: string;
+  revoked: boolean;
+  replacedByHash: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface SessionRecord {
+  sessionId: string;
+  uid: string;
+  clientId: string;
+  userAgent: string;
+  ipAddress: string;
+  active: boolean;
+  lastSeenAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface AuditLogRecord {
+  logId: string;
+  actorUid: string;
+  appId: string | null;
+  eventType: string;
+  outcome: 'success' | 'failure' | 'blocked';
+  ipAddress: string;
+  userAgent: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ApiUsageMetricRecord {
+  metricId: string;
+  appId: string;
+  ownerUid: string | null;
+  endpoint: string;
+  method: string;
+  statusCode: number;
+  latencyMs: number;
+  createdAt: string;
+}
+
+class PlatformDataStore {
+  private useMongo = false;
+  private users = new Map<string, UserProfileRecord>();
+  private applications = new Map<string, ApplicationRecord>();
+  private apiKeys = new Map<string, ApiKeyRecord>();
+  private oauthCodes = new Map<string, OAuthCodeRecord>();
+  private refreshTokens = new Map<string, RefreshTokenRecord>();
+  private sessions = new Map<string, SessionRecord>();
+  private auditLogs: AuditLogRecord[] = [];
+  private usageMetrics: ApiUsageMetricRecord[] = [];
+
+  async init(): Promise<{ mode: 'mongodb' | 'memory' }> {
+    if (env.mongodbUri) {
+      try {
+        await mongoose.connect(env.mongodbUri, {
+          serverSelectionTimeoutMS: 5000,
+        });
+        this.useMongo = true;
+      } catch (err) {
+        console.warn(
+          'MongoDB Atlas connection unavailable; falling back to local runtime store:',
+          err instanceof Error ? err.message : String(err)
+        );
+        this.useMongo = false;
+      }
+    }
+    await this.ensureSandboxApplication();
+    return { mode: this.useMongo ? 'mongodb' : 'memory' };
+  }
+
+  getStorageMode(): 'mongodb' | 'memory' {
+    return this.useMongo ? 'mongodb' : 'memory';
+  }
+
+  private async ensureSandboxApplication(): Promise<void> {
+    const existing = await this.findApplicationByClientId('app_mywebsite_sandbox');
+    if (existing) return;
+
+    const now = new Date().toISOString();
+    const secretHash = crypto.createHash('sha256').update('sandbox_public_pkce_only').digest('hex');
+    const sandboxApp: ApplicationRecord = {
+      appId: 'app_sandbox_001',
+      ownerUid: 'platform_system',
+      name: 'MyWebsite OAuth Demo',
+      description: 'Reference external website demonstrating OAuth 2.0 Authorization Code + PKCE flow.',
+      websiteUrl: env.appUrl,
+      clientId: 'app_mywebsite_sandbox',
+      clientSecretHash: secretHash,
+      clientSecretPrefix: 'cs_pub_',
+      redirectUris: [
+        `${env.appUrl}/oauth/callback`,
+        'http://localhost:3000/oauth/callback',
+        'https://mywebsite.example.com/auth/callback',
+      ],
+      corsOrigins: [env.appUrl, 'http://localhost:3000'],
+      scopes: ['openid', 'profile', 'email'],
+      authProviders: { emailPassword: true, google: true },
+      tokenTtlSeconds: 3600,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.saveApplication(sandboxApp);
+  }
+
+  // ---- Users ----
+  async findUserByUid(uid: string): Promise<UserProfileRecord | null> {
+    if (this.useMongo) {
+      const doc = await UserProfileModel.findOne({ uid }).lean();
+      return doc ? this.normalizeUser(doc) : null;
+    }
+    return this.users.get(uid) || null;
+  }
+
+  async findUserByEmail(email: string): Promise<UserProfileRecord | null> {
+    const normalized = email.trim().toLowerCase();
+    if (this.useMongo) {
+      const doc = await UserProfileModel.findOne({ email: normalized }).lean();
+      return doc ? this.normalizeUser(doc) : null;
+    }
+    for (const user of this.users.values()) {
+      if (user.email.toLowerCase() === normalized) return user;
+    }
+    return null;
+  }
+
+  async upsertUser(user: UserProfileRecord): Promise<UserProfileRecord> {
+    if (this.useMongo) {
+      const doc = await UserProfileModel.findOneAndUpdate(
+        { uid: user.uid },
+        {
+          $set: {
+            email: user.email.toLowerCase(),
+            displayName: user.displayName,
+            photoURL: user.photoURL,
+            role: user.role,
+            emailVerified: user.emailVerified,
+            preferences: user.preferences,
+            failedLoginAttempts: user.failedLoginAttempts,
+            lockedUntil: user.lockedUntil ? new Date(user.lockedUntil) : null,
+            lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt) : null,
+          },
+        },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeUser(doc);
+    }
+    this.users.set(user.uid, user);
+    return user;
+  }
+
+  // ---- Applications ----
+  async saveApplication(app: ApplicationRecord): Promise<ApplicationRecord> {
+    if (this.useMongo) {
+      const doc = await ApplicationModel.findOneAndUpdate(
+        { appId: app.appId },
+        { $set: app },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeApplication(doc);
+    }
+    this.applications.set(app.appId, app);
+    return app;
+  }
+
+  async findApplicationById(appId: string): Promise<ApplicationRecord | null> {
+    if (this.useMongo) {
+      const doc = await ApplicationModel.findOne({ appId }).lean();
+      return doc ? this.normalizeApplication(doc) : null;
+    }
+    return this.applications.get(appId) || null;
+  }
+
+  async findApplicationByClientId(clientId: string): Promise<ApplicationRecord | null> {
+    if (this.useMongo) {
+      const doc = await ApplicationModel.findOne({ clientId }).lean();
+      return doc ? this.normalizeApplication(doc) : null;
+    }
+    for (const app of this.applications.values()) {
+      if (app.clientId === clientId) return app;
+    }
+    return null;
+  }
+
+  async listApplicationsByOwner(ownerUid: string): Promise<ApplicationRecord[]> {
+    if (this.useMongo) {
+      const docs = await ApplicationModel.find({
+        $or: [{ ownerUid }, { ownerUid: 'platform_system' }],
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+      return docs.map((d) => this.normalizeApplication(d));
+    }
+    return Array.from(this.applications.values())
+      .filter((a) => a.ownerUid === ownerUid || a.ownerUid === 'platform_system')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listAllCorsOrigins(): Promise<string[]> {
+    if (this.useMongo) {
+      const docs = await ApplicationModel.find({ status: 'active' }).select('corsOrigins').lean();
+      return docs.flatMap((d) => (Array.isArray(d.corsOrigins) ? d.corsOrigins : []));
+    }
+    return Array.from(this.applications.values())
+      .filter((a) => a.status === 'active')
+      .flatMap((a) => a.corsOrigins);
+  }
+
+  async deleteApplication(appId: string): Promise<boolean> {
+    if (this.useMongo) {
+      const res = await ApplicationModel.deleteOne({ appId });
+      return res.deletedCount > 0;
+    }
+    return this.applications.delete(appId);
+  }
+
+  // ---- API Keys ----
+  async saveApiKey(key: ApiKeyRecord): Promise<ApiKeyRecord> {
+    if (this.useMongo) {
+      const doc = await ApiKeyModel.findOneAndUpdate(
+        { keyId: key.keyId },
+        {
+          $set: {
+            ...key,
+            lastUsedAt: key.lastUsedAt ? new Date(key.lastUsedAt) : null,
+            expiresAt: key.expiresAt ? new Date(key.expiresAt) : null,
+          },
+        },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeApiKey(doc);
+    }
+    this.apiKeys.set(key.keyId, key);
+    return key;
+  }
+
+  async findApiKeyById(keyId: string): Promise<ApiKeyRecord | null> {
+    if (this.useMongo) {
+      const doc = await ApiKeyModel.findOne({ keyId }).lean();
+      return doc ? this.normalizeApiKey(doc) : null;
+    }
+    return this.apiKeys.get(keyId) || null;
+  }
+
+  async findApiKeyByHash(keyHash: string): Promise<ApiKeyRecord | null> {
+    if (this.useMongo) {
+      const doc = await ApiKeyModel.findOne({ keyHash }).lean();
+      return doc ? this.normalizeApiKey(doc) : null;
+    }
+    for (const key of this.apiKeys.values()) {
+      if (key.keyHash === keyHash) return key;
+    }
+    return null;
+  }
+
+  async listApiKeysByOwner(ownerUid: string): Promise<ApiKeyRecord[]> {
+    if (this.useMongo) {
+      const docs = await ApiKeyModel.find({ ownerUid }).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeApiKey(d));
+    }
+    return Array.from(this.apiKeys.values())
+      .filter((k) => k.ownerUid === ownerUid)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  // ---- OAuth Codes ----
+  async saveOAuthCode(record: OAuthCodeRecord): Promise<void> {
+    if (this.useMongo) {
+      await OAuthCodeModel.create({
+        ...record,
+        expiresAt: new Date(record.expiresAt),
+      });
+      return;
+    }
+    this.oauthCodes.set(record.code, record);
+  }
+
+  async consumeOAuthCode(code: string): Promise<OAuthCodeRecord | null> {
+    if (this.useMongo) {
+      const doc = await OAuthCodeModel.findOneAndUpdate(
+        { code, consumed: false },
+        { $set: { consumed: true } },
+        { new: false, lean: true }
+      );
+      if (!doc) return null;
+      return {
+        code: String(doc.code),
+        clientId: String(doc.clientId),
+        uid: String(doc.uid),
+        redirectUri: String(doc.redirectUri),
+        scope: String(doc.scope),
+        state: String(doc.state || ''),
+        nonce: String(doc.nonce || ''),
+        codeChallenge: String(doc.codeChallenge || ''),
+        codeChallengeMethod: (doc.codeChallengeMethod || '') as 'S256' | 'plain' | '',
+        consumed: Boolean(doc.consumed),
+        expiresAt: new Date(doc.expiresAt).toISOString(),
+        createdAt: new Date(doc.createdAt).toISOString(),
+      };
+    }
+    const existing = this.oauthCodes.get(code);
+    if (!existing || existing.consumed) return null;
+    existing.consumed = true;
+    this.oauthCodes.set(code, existing);
+    return existing;
+  }
+
+  // ---- Refresh Tokens ----
+  async saveRefreshToken(record: RefreshTokenRecord): Promise<void> {
+    if (this.useMongo) {
+      await RefreshTokenModel.create({
+        ...record,
+        expiresAt: new Date(record.expiresAt),
+      });
+      return;
+    }
+    this.refreshTokens.set(record.tokenHash, record);
+  }
+
+  async findRefreshToken(tokenHash: string): Promise<RefreshTokenRecord | null> {
+    if (this.useMongo) {
+      const doc = await RefreshTokenModel.findOne({ tokenHash }).lean();
+      if (!doc) return null;
+      return {
+        tokenHash: String(doc.tokenHash),
+        tokenFamily: String(doc.tokenFamily),
+        clientId: String(doc.clientId),
+        uid: String(doc.uid),
+        scope: String(doc.scope),
+        revoked: Boolean(doc.revoked),
+        replacedByHash: doc.replacedByHash ? String(doc.replacedByHash) : null,
+        expiresAt: new Date(doc.expiresAt).toISOString(),
+        createdAt: new Date(doc.createdAt).toISOString(),
+      };
+    }
+    return this.refreshTokens.get(tokenHash) || null;
+  }
+
+  async markRefreshTokenRotated(tokenHash: string, replacedByHash: string): Promise<void> {
+    if (this.useMongo) {
+      await RefreshTokenModel.updateOne(
+        { tokenHash },
+        { $set: { revoked: true, replacedByHash } }
+      );
+      return;
+    }
+    const existing = this.refreshTokens.get(tokenHash);
+    if (existing) {
+      existing.revoked = true;
+      existing.replacedByHash = replacedByHash;
+    }
+  }
+
+  async revokeRefreshTokenFamily(tokenFamily: string): Promise<void> {
+    if (this.useMongo) {
+      await RefreshTokenModel.updateMany({ tokenFamily }, { $set: { revoked: true } });
+      return;
+    }
+    for (const token of this.refreshTokens.values()) {
+      if (token.tokenFamily === tokenFamily) token.revoked = true;
+    }
+  }
+
+  async revokeRefreshTokensForUser(uid: string): Promise<void> {
+    if (this.useMongo) {
+      await RefreshTokenModel.updateMany({ uid }, { $set: { revoked: true } });
+      return;
+    }
+    for (const token of this.refreshTokens.values()) {
+      if (token.uid === uid) token.revoked = true;
+    }
+  }
+
+  // ---- Sessions ----
+  async saveSession(session: SessionRecord): Promise<SessionRecord> {
+    if (this.useMongo) {
+      const doc = await SessionModel.findOneAndUpdate(
+        { sessionId: session.sessionId },
+        {
+          $set: {
+            ...session,
+            lastSeenAt: new Date(session.lastSeenAt),
+            expiresAt: new Date(session.expiresAt),
+          },
+        },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeSession(doc);
+    }
+    this.sessions.set(session.sessionId, session);
+    return session;
+  }
+
+  async listSessionsByUid(uid: string): Promise<SessionRecord[]> {
+    if (this.useMongo) {
+      const docs = await SessionModel.find({ uid, active: true }).sort({ lastSeenAt: -1 }).lean();
+      return docs.map((d) => this.normalizeSession(d));
+    }
+    return Array.from(this.sessions.values())
+      .filter((s) => s.uid === uid && s.active)
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  }
+
+  async revokeSession(sessionId: string, uid: string): Promise<boolean> {
+    if (this.useMongo) {
+      const res = await SessionModel.updateOne({ sessionId, uid }, { $set: { active: false } });
+      return res.modifiedCount > 0;
+    }
+    const existing = this.sessions.get(sessionId);
+    if (!existing || existing.uid !== uid) return false;
+    existing.active = false;
+    return true;
+  }
+
+  async revokeAllSessionsForUser(uid: string): Promise<void> {
+    if (this.useMongo) {
+      await SessionModel.updateMany({ uid }, { $set: { active: false } });
+      return;
+    }
+    for (const s of this.sessions.values()) {
+      if (s.uid === uid) s.active = false;
+    }
+  }
+
+  // ---- Audit Logs ----
+  async addAuditLog(log: AuditLogRecord): Promise<void> {
+    if (this.useMongo) {
+      await AuditLogModel.create(log);
+      return;
+    }
+    this.auditLogs.unshift(log);
+    if (this.auditLogs.length > 500) {
+      this.auditLogs.length = 500;
+    }
+  }
+
+  async listAuditLogs(actorUid: string, limit = 50): Promise<AuditLogRecord[]> {
+    if (this.useMongo) {
+      const docs = await AuditLogModel.find({ actorUid }).sort({ createdAt: -1 }).limit(limit).lean();
+      return docs.map((d) => ({
+        logId: String(d.logId),
+        actorUid: String(d.actorUid),
+        appId: d.appId ? String(d.appId) : null,
+        eventType: String(d.eventType),
+        outcome: d.outcome as 'success' | 'failure' | 'blocked',
+        ipAddress: String(d.ipAddress || ''),
+        userAgent: String(d.userAgent || ''),
+        details: (d.details || {}) as Record<string, unknown>,
+        createdAt: new Date(d.createdAt).toISOString(),
+      }));
+    }
+    return this.auditLogs.filter((l) => l.actorUid === actorUid).slice(0, limit);
+  }
+
+  // ---- Usage Metrics ----
+  async addUsageMetric(metric: ApiUsageMetricRecord): Promise<void> {
+    if (this.useMongo) {
+      await ApiUsageMetricModel.create(metric);
+      return;
+    }
+    this.usageMetrics.unshift(metric);
+    if (this.usageMetrics.length > 2000) {
+      this.usageMetrics.length = 2000;
+    }
+  }
+
+  async listUsageMetrics(ownerUid?: string, limit = 200): Promise<ApiUsageMetricRecord[]> {
+    if (this.useMongo) {
+      const query = ownerUid ? { $or: [{ ownerUid }, { ownerUid: null }] } : {};
+      const docs = await ApiUsageMetricModel.find(query).sort({ createdAt: -1 }).limit(limit).lean();
+      return docs.map((d) => ({
+        metricId: String(d.metricId),
+        appId: String(d.appId),
+        ownerUid: d.ownerUid ? String(d.ownerUid) : null,
+        endpoint: String(d.endpoint),
+        method: String(d.method),
+        statusCode: Number(d.statusCode),
+        latencyMs: Number(d.latencyMs),
+        createdAt: new Date(d.createdAt).toISOString(),
+      }));
+    }
+    return this.usageMetrics
+      .filter((m) => !ownerUid || m.ownerUid === ownerUid || m.ownerUid === null)
+      .slice(0, limit);
+  }
+
+  // ---- Normalizers ----
+  private normalizeUser(doc: any): UserProfileRecord {
+    return {
+      uid: String(doc.uid),
+      email: String(doc.email),
+      displayName: String(doc.displayName),
+      photoURL: String(doc.photoURL || ''),
+      role: (doc.role || 'user') as 'user' | 'developer' | 'admin',
+      emailVerified: Boolean(doc.emailVerified),
+      preferences: {
+        theme: (doc.preferences?.theme || 'light') as 'light' | 'system',
+        securityAlerts: doc.preferences?.securityAlerts ?? true,
+        mfaEnforced: doc.preferences?.mfaEnforced ?? false,
+      },
+      failedLoginAttempts: Number(doc.failedLoginAttempts || 0),
+      lockedUntil: doc.lockedUntil ? new Date(doc.lockedUntil).toISOString() : null,
+      lastLoginAt: doc.lastLoginAt ? new Date(doc.lastLoginAt).toISOString() : null,
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizeApplication(doc: any): ApplicationRecord {
+    return {
+      appId: String(doc.appId),
+      ownerUid: String(doc.ownerUid),
+      name: String(doc.name),
+      description: String(doc.description || ''),
+      websiteUrl: String(doc.websiteUrl),
+      clientId: String(doc.clientId),
+      clientSecretHash: String(doc.clientSecretHash),
+      clientSecretPrefix: String(doc.clientSecretPrefix),
+      redirectUris: Array.isArray(doc.redirectUris) ? doc.redirectUris.map(String) : [],
+      corsOrigins: Array.isArray(doc.corsOrigins) ? doc.corsOrigins.map(String) : [],
+      scopes: Array.isArray(doc.scopes) ? doc.scopes.map(String) : ['openid', 'profile', 'email'],
+      authProviders: {
+        emailPassword: doc.authProviders?.emailPassword ?? true,
+        google: doc.authProviders?.google ?? true,
+      },
+      tokenTtlSeconds: Number(doc.tokenTtlSeconds || 3600),
+      status: (doc.status || 'active') as 'active' | 'revoked',
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizeApiKey(doc: any): ApiKeyRecord {
+    return {
+      keyId: String(doc.keyId),
+      appId: String(doc.appId),
+      ownerUid: String(doc.ownerUid),
+      name: String(doc.name),
+      prefix: String(doc.prefix),
+      keyHash: String(doc.keyHash),
+      scopes: Array.isArray(doc.scopes) ? doc.scopes.map(String) : [],
+      status: (doc.status || 'active') as 'active' | 'revoked',
+      lastUsedAt: doc.lastUsedAt ? new Date(doc.lastUsedAt).toISOString() : null,
+      expiresAt: doc.expiresAt ? new Date(doc.expiresAt).toISOString() : null,
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizeSession(doc: any): SessionRecord {
+    return {
+      sessionId: String(doc.sessionId),
+      uid: String(doc.uid),
+      clientId: String(doc.clientId || 'central-portal'),
+      userAgent: String(doc.userAgent || 'Unknown'),
+      ipAddress: String(doc.ipAddress || '127.0.0.1'),
+      active: Boolean(doc.active),
+      lastSeenAt: doc.lastSeenAt ? new Date(doc.lastSeenAt).toISOString() : new Date().toISOString(),
+      expiresAt: doc.expiresAt ? new Date(doc.expiresAt).toISOString() : new Date().toISOString(),
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+    };
+  }
+}
+
+export const dataStore = new PlatformDataStore();
