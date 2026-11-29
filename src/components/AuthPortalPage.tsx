@@ -158,12 +158,14 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         if (displayName.trim()) {
           await updateProfile(cred.user, { displayName: displayName.trim() });
+          await cred.user.getIdToken(true);
         }
         await sendEmailVerification(cred.user).catch(() => {});
         await platformApi.syncSession();
-        if (role === 'developer') {
-          await platformApi.updateProfile({ role: 'developer', displayName: displayName.trim() });
-        }
+        await platformApi.updateProfile({
+          role,
+          displayName: displayName.trim() || undefined,
+        });
         await syncUserProfileToFirestore({
           uid: cred.user.uid,
           email: cred.user.email || email.trim(),
@@ -475,8 +477,18 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
         </div>
 
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
-            {error}
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed space-y-2">
+            <div>{error}</div>
+            {error.includes(`${firebaseProjectId}/authentication/providers`) && (
+              <a
+                href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block font-semibold text-blue-700 underline hover:text-blue-900"
+              >
+                Open {firebaseProjectId} Sign-in Providers &rarr;
+              </a>
+            )}
           </div>
         )}
         {notice && (
@@ -604,7 +616,7 @@ function formatFirebaseAuthError(err: any): string {
     return `Domain "${hostname}" is not authorized in Firebase project "${firebaseProjectId}". Open https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings -> Authorized domains -> Add domain "${hostname}".`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return `Email/Password sign-in is disabled in Firebase project "${firebaseProjectId}". Enable it at https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers (Google Sign-In works immediately).`;
+    return `Email/Password sign-in is disabled in Firebase project "${firebaseProjectId}". Notice: if you enabled Email/Password in a different project (like sasAPP), switch to "${firebaseProjectId}" in Firebase Console first and enable Email/Password at https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`;
   }
   if (code === 'auth/popup-blocked') {
     return 'Browser blocked the Google Sign-In popup. Allow popups for this site and try again.';
