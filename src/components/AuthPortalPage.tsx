@@ -246,14 +246,19 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
                 </p>
               )}
               {mismatchMeta && user && mismatchMeta.ownerUid === user.uid && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleAllowRedirectUriAndContinue}
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
-                >
-                  {busy ? 'Updating...' : 'Add this Redirect URI to App & Continue'}
-                </button>
+                <div className="space-y-2 pt-1">
+                  <p className="text-xs text-red-900">
+                    The redirect is working properly, but <code className="font-mono">{oauthParams.redirect_uri}</code> wasn&apos;t added to <strong>{mismatchMeta.name}</strong>&apos;s Registered URIs yet. Click below to allow it now:
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleAllowRedirectUriAndContinue}
+                    className="px-3.5 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+                  >
+                    {busy ? 'Adding URL...' : `Allow ${oauthParams.redirect_uri} & Continue`}
+                  </button>
+                </div>
               )}
             </div>
           )}

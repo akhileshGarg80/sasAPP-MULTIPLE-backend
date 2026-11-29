@@ -37,8 +37,9 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   // Create App form
   const [showCreateApp, setShowCreateApp] = useState(false);
   const [appName, setAppName] = useState('');
-  const [websiteUrl, setWebsiteUrl] = useState('https://mywebsite.example.com');
-  const [redirectUri, setRedirectUri] = useState(`${window.location.origin}/oauth/callback`);
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [redirectUri, setRedirectUri] = useState('');
+  const [redirectUriTouched, setRedirectUriTouched] = useState(false);
   const [appDesc, setAppDesc] = useState('');
 
   // Edit App URLs & CORS form
@@ -116,6 +117,9 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
         value: res.clientSecret,
       });
       setAppName('');
+      setWebsiteUrl('');
+      setRedirectUri('');
+      setRedirectUriTouched(false);
       setAppDesc('');
       setShowCreateApp(false);
       await loadConsoleData();
@@ -393,27 +397,42 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Website URL</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    External Website URL
+                  </label>
                   <input
                     type="url"
                     required
                     value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                    placeholder="https://mywebsite.com"
+                    onChange={(e) => {
+                      const nextUrl = e.target.value;
+                      setWebsiteUrl(nextUrl);
+                      if (!redirectUriTouched) {
+                        setRedirectUri(nextUrl);
+                      }
+                    }}
+                    placeholder="https://your-site.vercel.app"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Allowed Redirect URIs (comma-separated)
+                    Allowed Redirect URIs (comma-separated — exact URL where your HTML/frontend is hosted)
                   </label>
                   <input
                     type="text"
                     required
                     value={redirectUri}
-                    onChange={(e) => setRedirectUri(e.target.value)}
+                    onChange={(e) => {
+                      setRedirectUriTouched(true);
+                      setRedirectUri(e.target.value);
+                    }}
+                    placeholder="https://your-site.vercel.app/, http://localhost:5500/demo.html"
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Must be your external website URL (not {window.location.hostname}). Auto-filled from Website URL above.
+                  </p>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
