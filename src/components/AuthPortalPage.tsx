@@ -4,6 +4,7 @@ import { platformApi } from '../lib/api.ts';
 import {
   auth,
   createUserWithEmailAndPassword,
+  firebaseProjectId,
   googleProvider,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -52,27 +53,55 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [clientMeta, setClientMeta] = useState<OAuthClientMetadata | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [mismatchMeta, setMismatchMeta] = useState<OAuthClientMetadata | null>(null);
 
   useEffect(() => {
     if (!oauthParams?.client_id) {
       setClientMeta(null);
       setClientError(null);
+      setMismatchMeta(null);
       return;
     }
     platformApi
       .getOAuthClient(oauthParams.client_id)
       .then((meta) => {
-        if (!meta.redirectUris.includes(oauthParams.redirect_uri)) {
-          setClientError('The requested redirect_uri is not on this application allowlist.');
+        if (!isRedirectUriAllowedFrontend(meta.redirectUris, oauthParams.redirect_uri)) {
+          setMismatchMeta(meta);
+          setClientMeta(null);
+          setClientError(
+            `The requested redirect_uri (${oauthParams.redirect_uri}) is not on "${meta.name}" (${meta.clientId}) allowlist.`
+          );
         } else {
+          setMismatchMeta(null);
           setClientMeta(meta);
           setClientError(null);
         }
       })
       .catch((err) => {
+        setMismatchMeta(null);
         setClientError(err instanceof Error ? err.message : 'Invalid OAuth client_id.');
       });
   }, [oauthParams]);
+
+  const handleAllowRedirectUriAndContinue = async () => {
+    if (!mismatchMeta || !oauthParams) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const nextUris = Array.from(new Set([...mismatchMeta.redirectUris, oauthParams.redirect_uri]));
+      await platformApi.updateApplication(mismatchMeta.appId, {
+        redirectUris: nextUris,
+      });
+      const updatedMeta = { ...mismatchMeta, redirectUris: nextUris };
+      setMismatchMeta(null);
+      setClientMeta(updatedMeta);
+      setClientError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add redirect URI.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,9 +223,38 @@ export const AuthPortalPage: React.FC<AuthPortalPageProps> = ({
           </div>
 
           {clientError && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{clientError}</span>
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 space-y-3">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{clientError}</span>
+              </div>
+              {mismatchMeta && (
+                <div className="text-xs font-mono bg-white/80 border border-red-200 rounded p-2.5 space-y-1 text-slate-800 break-all">
+                  <div>
+                    <strong>Client ID:</strong> {mismatchMeta.clientId}
+                  </div>
+                  <div>
+                    <strong>Registered URIs:</strong> {mismatchMeta.redirectUris.join(', ')}
+                  </div>
+                </div>
+              )}
+              {mismatchMeta && mismatchMeta.clientId === 'app_mywebsite_sandbox' && (
+                <p className="text-xs text-red-900">
+                  Tip: <code className="font-mono">app_mywebsite_sandbox</code> is read-only. Create
+                  your own app in <strong>Developer Console</strong>, add your Vercel/localhost URL
+                  there, and update <code className="font-mono">CLIENT_ID</code> in your HTML file.
+                </p>
+              )}
+              {mismatchMeta && user && mismatchMeta.ownerUid === user.uid && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleAllowRedirectUriAndContinue}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+                >
+                  {busy ? 'Updating...' : 'Add this Redirect URI to App & Continue'}
+                </button>
+              )}
             </div>
           )}
 
@@ -455,10 +513,10 @@ function formatFirebaseAuthError(err: any): string {
   const hostname = typeof window !== 'undefined' ? window.location.hostname : 'your-domain.com';
 
   if (code === 'auth/unauthorized-domain') {
-    return `Domain "${hostname}" is not authorized in Firebase yet. Open Firebase Console -> Authentication -> Settings -> Authorized domains -> Add domain "${hostname}".`;
+    return `Domain "${hostname}" is not authorized in Firebase project "${firebaseProjectId}". Open https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings -> Authorized domains -> Add domain "${hostname}".`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication -> Sign-in method -> Email/Password). Google Sign-In works immediately.';
+    return `Email/Password sign-in is disabled in Firebase project "${firebaseProjectId}". Enable it at https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers (Google Sign-In works immediately).`;
   }
   if (code === 'auth/popup-blocked') {
     return 'Browser blocked the Google Sign-In popup. Allow popups for this site and try again.';
@@ -467,5 +525,24 @@ function formatFirebaseAuthError(err: any): string {
     return 'Google Sign-In popup was closed before finishing.';
   }
   return err instanceof Error ? err.message : 'Authentication failed.';
+}
+
+function isRedirectUriAllowedFrontend(registeredUris: string[], requestedUri: string): boolean {
+  if (registeredUris.includes(requestedUri)) return true;
+  try {
+    const reqUrl = new URL(requestedUri);
+    const reqNorm = `${reqUrl.origin}${reqUrl.pathname.replace(/\/+$/, '') || '/'}${reqUrl.search}`;
+    return registeredUris.some((reg) => {
+      try {
+        const regUrl = new URL(reg);
+        const regNorm = `${regUrl.origin}${regUrl.pathname.replace(/\/+$/, '') || '/'}${regUrl.search}`;
+        return regNorm === reqNorm;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
 }
 

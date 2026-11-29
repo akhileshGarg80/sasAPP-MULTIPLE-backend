@@ -97,6 +97,8 @@ export interface UsageAnalytics {
 }
 
 export interface OAuthClientMetadata {
+  appId: string;
+  ownerUid: string;
   clientId: string;
   name: string;
   description: string;

@@ -72,6 +72,25 @@ export function verifyPkceChallenge(
   return false;
 }
 
+export function isRedirectUriAllowed(registeredUris: string[], requestedUri: string): boolean {
+  if (registeredUris.includes(requestedUri)) return true;
+  try {
+    const reqUrl = new URL(requestedUri);
+    const reqNormalized = `${reqUrl.origin}${reqUrl.pathname.replace(/\/+$/, '') || '/'}${reqUrl.search}`;
+    return registeredUris.some((reg) => {
+      try {
+        const regUrl = new URL(reg);
+        const regNormalized = `${regUrl.origin}${regUrl.pathname.replace(/\/+$/, '') || '/'}${regUrl.search}`;
+        return regNormalized === reqNormalized;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 export async function createAuthorizationCode(params: {
   app: ApplicationRecord;
   user: UserProfileRecord;
@@ -82,7 +101,7 @@ export async function createAuthorizationCode(params: {
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain' | '';
 }): Promise<string> {
-  if (!params.app.redirectUris.includes(params.redirectUri)) {
+  if (!isRedirectUriAllowed(params.app.redirectUris, params.redirectUri)) {
     throw Object.assign(new Error('redirect_uri is not registered for this application.'), {
       statusCode: 400,
     });

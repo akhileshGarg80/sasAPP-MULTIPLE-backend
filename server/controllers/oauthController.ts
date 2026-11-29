@@ -35,6 +35,8 @@ export async function getOAuthClientMetadata(req: Request, res: Response): Promi
   }
 
   res.json({
+    appId: app.appId,
+    ownerUid: app.ownerUid,
     clientId: app.clientId,
     name: app.name,
     description: app.description,

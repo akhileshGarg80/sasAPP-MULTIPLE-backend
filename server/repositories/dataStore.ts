@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import { env } from '../config/env.ts';
 import {
@@ -140,6 +143,45 @@ class PlatformDataStore {
   private auditLogs: AuditLogRecord[] = [];
   private usageMetrics: ApiUsageMetricRecord[] = [];
 
+  private snapshotPath = path.join(os.tmpdir(), 'vanguard-auth-store.json');
+
+  private loadLocalSnapshot(): void {
+    if (process.env.VITEST) return;
+    try {
+      if (!fs.existsSync(this.snapshotPath)) return;
+      const raw = JSON.parse(fs.readFileSync(this.snapshotPath, 'utf8')) as {
+        users?: UserProfileRecord[];
+        applications?: ApplicationRecord[];
+        apiKeys?: ApiKeyRecord[];
+        sessions?: SessionRecord[];
+        auditLogs?: AuditLogRecord[];
+      };
+      raw.users?.forEach((u) => this.users.set(u.uid, u));
+      raw.applications?.forEach((a) => this.applications.set(a.appId, a));
+      raw.apiKeys?.forEach((k) => this.apiKeys.set(k.keyId, k));
+      raw.sessions?.forEach((s) => this.sessions.set(s.sessionId, s));
+      if (Array.isArray(raw.auditLogs)) this.auditLogs = raw.auditLogs.slice(0, 500);
+    } catch {
+      // Ignore corrupt snapshot
+    }
+  }
+
+  private saveLocalSnapshot(): void {
+    if (this.useMongo || process.env.VITEST) return;
+    try {
+      const payload = {
+        users: Array.from(this.users.values()),
+        applications: Array.from(this.applications.values()),
+        apiKeys: Array.from(this.apiKeys.values()),
+        sessions: Array.from(this.sessions.values()),
+        auditLogs: this.auditLogs.slice(0, 200),
+      };
+      fs.writeFileSync(this.snapshotPath, JSON.stringify(payload), 'utf8');
+    } catch {
+      // Ignore write failures
+    }
+  }
+
   async init(): Promise<{ mode: 'mongodb' | 'memory' }> {
     if (env.mongodbUri) {
       try {
@@ -154,6 +196,9 @@ class PlatformDataStore {
         );
         this.useMongo = false;
       }
+    }
+    if (!this.useMongo) {
+      this.loadLocalSnapshot();
     }
     await this.ensureSandboxApplication();
     return { mode: this.useMongo ? 'mongodb' : 'memory' };
@@ -242,6 +287,7 @@ class PlatformDataStore {
       return this.normalizeUser(doc);
     }
     this.users.set(user.uid, user);
+    this.saveLocalSnapshot();
     return user;
   }
 
@@ -256,6 +302,7 @@ class PlatformDataStore {
       return this.normalizeApplication(doc);
     }
     this.applications.set(app.appId, app);
+    this.saveLocalSnapshot();
     return app;
   }
 
@@ -322,7 +369,9 @@ class PlatformDataStore {
       const res = await ApplicationModel.deleteOne({ appId });
       return res.deletedCount > 0;
     }
-    return this.applications.delete(appId);
+    const deleted = this.applications.delete(appId);
+    if (deleted) this.saveLocalSnapshot();
+    return deleted;
   }
 
   // ---- API Keys ----
@@ -342,6 +391,7 @@ class PlatformDataStore {
       return this.normalizeApiKey(doc);
     }
     this.apiKeys.set(key.keyId, key);
+    this.saveLocalSnapshot();
     return key;
   }
 
@@ -499,6 +549,7 @@ class PlatformDataStore {
       return this.normalizeSession(doc);
     }
     this.sessions.set(session.sessionId, session);
+    this.saveLocalSnapshot();
     return session;
   }
 
@@ -520,6 +571,7 @@ class PlatformDataStore {
     const existing = this.sessions.get(sessionId);
     if (!existing || existing.uid !== uid) return false;
     existing.active = false;
+    this.saveLocalSnapshot();
     return true;
   }
 
@@ -531,6 +583,7 @@ class PlatformDataStore {
     for (const s of this.sessions.values()) {
       if (s.uid === uid) s.active = false;
     }
+    this.saveLocalSnapshot();
   }
 
   // ---- Audit Logs ----
@@ -543,6 +596,7 @@ class PlatformDataStore {
     if (this.auditLogs.length > 500) {
       this.auditLogs.length = 500;
     }
+    this.saveLocalSnapshot();
   }
 
   async listAuditLogs(actorUid: string, limit = 50): Promise<AuditLogRecord[]> {

@@ -2,7 +2,7 @@ import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.ts';
 import { dataStore } from '../server/repositories/dataStore.ts';
-import { createAuthorizationCode } from '../server/services/oidcTokenService.ts';
+import { createAuthorizationCode, isRedirectUriAllowed } from '../server/services/oidcTokenService.ts';
 import {
   checkBruteForceLockout,
   clearFailedLoginAttempts,
@@ -63,6 +63,15 @@ describe('Platform Security & Validation Tests', () => {
         scope: 'openid',
       })
     ).rejects.toThrow('redirect_uri is not registered');
+  });
+
+  it('normalizes root trailing slashes for redirect_uri while strictly rejecting mismatched paths or origins', () => {
+    const registered = ['https://my-demo.vercel.app', 'https://app.example.com/auth/callback'];
+    expect(isRedirectUriAllowed(registered, 'https://my-demo.vercel.app/')).toBe(true);
+    expect(isRedirectUriAllowed(registered, 'https://my-demo.vercel.app')).toBe(true);
+    expect(isRedirectUriAllowed(registered, 'https://app.example.com/auth/callback/')).toBe(true);
+    expect(isRedirectUriAllowed(registered, 'https://my-demo.vercel.app/evil')).toBe(false);
+    expect(isRedirectUriAllowed(registered, 'https://evil.vercel.app/')).toBe(false);
   });
 
   it('enforces brute-force lockout after 5 consecutive failed attempts', () => {
