@@ -39,6 +39,12 @@ import {
   uploadProductImageToImgbb,
 } from '../../controllers/productController.ts';
 import {
+  checkSlugAvailability,
+  deletePublishedSiteHandler,
+  listPublishedSites,
+  publishSiteHandler,
+} from '../../controllers/siteController.ts';
+import {
   getCurrentUser,
   listUserSessions,
   revokeUserSession,
@@ -187,6 +193,15 @@ const createProductSchema = z.object({
 
 const updateProductSchema = createProductSchema.omit({ appId: true, clientId: true }).partial();
 
+const publishSiteSchema = z.object({
+  slug: z.string().min(2).max(60),
+  title: z.string().max(140).optional(),
+  htmlContent: z.string().min(10).max(1_200_000),
+  siteType: z.enum(['public-store', 'seller-admin', 'oauth-login', 'custom']).optional(),
+  appId: z.string().max(128).optional().or(z.literal('')),
+  clientId: z.string().max(128).optional().or(z.literal('')),
+});
+
 // Health & OpenAPI Spec
 router.get('/health', (_req, res) => {
   res.json({
@@ -292,5 +307,11 @@ router.delete('/products/:id', requireAuth, deleteProduct);
 // Public Storefront Catalog API (CORS-open read-only endpoints for external HTML sites)
 router.get('/public/products', listPublicCatalogProductsHandler);
 router.get('/public/products/:id', getPublicCatalogProductHandler);
+
+// Direct HTML Publishing & Automatic Subdomain Hosting (Supabase + VanguardAuth)
+router.get('/sites', requireAuth, listPublishedSites);
+router.get('/sites/check-slug', requireAuth, checkSlugAvailability);
+router.post('/sites', requireAuth, validateBody(publishSiteSchema), publishSiteHandler);
+router.delete('/sites/:id', requireAuth, deletePublishedSiteHandler);
 
 export default router;

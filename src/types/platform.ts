@@ -147,3 +147,36 @@ export interface DeveloperProduct {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface PublishedSiteUrls {
+  instantUrl: string;
+  renderInstantUrl: string;
+  subdomainUrl: string;
+  supabaseUrl: string;
+  customDomainConfigured: boolean;
+}
+
+export interface PublishedSiteSummary {
+  siteId: string;
+  slug: string;
+  appId: string;
+  clientId: string;
+  title: string;
+  siteType: 'public-store' | 'seller-admin' | 'oauth-login' | 'custom';
+  htmlBytes: number;
+  viewsCount: number;
+  status: 'live' | 'disabled';
+  urls: PublishedSiteUrls;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HostingConfigInfo {
+  supabaseUrl: string;
+  supabaseProjectId: string;
+  supabasePublishableKeyPrefix: string;
+  supabaseStorageSyncConfigured: boolean;
+  customBaseDomain: string | null;
+  baseUrl: string;
+  renderBaseUrl: string;
+}

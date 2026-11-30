@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Code2, Copy, Download, Key, Pencil, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import {
+  Code2,
+  Copy,
+  Download,
+  Key,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+} from 'lucide-react';
 import { platformApi } from '../lib/api.ts';
 import { buildStandaloneHtmlDemo } from '../lib/demoHtmlGenerator.ts';
 import type {
@@ -7,28 +18,35 @@ import type {
   DeveloperApiKey,
   DeveloperApplication,
   DeveloperProduct,
+  HostingConfigInfo,
+  PublishedSiteSummary,
   UsageAnalytics,
   UserProfile,
 } from '../types/platform.ts';
 import { ProductsManagerSection } from './ProductsManagerSection.tsx';
-import type { NavTab } from './TopNav.tsx';
+import { PublishedSitesSection } from './PublishedSitesSection.tsx';
+import type { ConsoleSection, NavTab } from './TopNav.tsx';
 
 interface DeveloperConsolePageProps {
   user: UserProfile | null;
-  onNavigate: (tab: NavTab) => void;
+  activeSection?: ConsoleSection;
+  onSectionChange?: (section: ConsoleSection) => void;
+  onNavigate: (tab: NavTab, section?: ConsoleSection) => void;
   onLaunchPlaygroundWithClient: (clientId: string) => void;
 }
 
-type ConsoleSection = 'applications' | 'products' | 'api-keys' | 'analytics';
-
 export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   user,
+  activeSection,
+  onSectionChange,
   onNavigate,
   onLaunchPlaygroundWithClient,
 }) => {
-  const [section, setSection] = useState<ConsoleSection>('applications');
+  const [section, setSection] = useState<ConsoleSection>(activeSection || 'applications');
   const [apps, setApps] = useState<DeveloperApplication[]>([]);
   const [products, setProducts] = useState<DeveloperProduct[]>([]);
+  const [sites, setSites] = useState<PublishedSiteSummary[]>([]);
+  const [hostingConfig, setHostingConfig] = useState<HostingConfigInfo | null>(null);
   const [apiKeys, setApiKeys] = useState<DeveloperApiKey[]>([]);
   const [analytics, setAnalytics] = useState<UsageAnalytics | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
@@ -73,20 +91,34 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [logSearch, setLogSearch] = useState('');
   const [logOutcomeFilter, setLogOutcomeFilter] = useState<'all' | 'success' | 'failure' | 'blocked'>('all');
 
+  useEffect(() => {
+    if (activeSection && activeSection !== section) {
+      setSection(activeSection);
+    }
+  }, [activeSection]);
+
+  const selectSection = (next: ConsoleSection) => {
+    setSection(next);
+    onSectionChange?.(next);
+  };
+
   const loadConsoleData = async () => {
     if (!user) return;
     setLoading(true);
     setError(null);
     try {
-      const [appsRes, productsRes, keysRes, usageRes, logsRes] = await Promise.all([
+      const [appsRes, productsRes, sitesRes, keysRes, usageRes, logsRes] = await Promise.all([
         platformApi.listApplications(),
         platformApi.listProducts(),
+        platformApi.listSites().catch(() => ({ sites: [] as PublishedSiteSummary[], hosting: null as HostingConfigInfo | null })),
         platformApi.listApiKeys(),
         platformApi.getUsageAnalytics(),
         platformApi.getAuditLogs(50),
       ]);
       setApps(appsRes.applications);
       setProducts(productsRes.products);
+      setSites(sitesRes.sites);
+      setHostingConfig(sitesRes.hosting);
       setApiKeys(keysRes.apiKeys);
       setAnalytics(usageRes);
       setAuditLogs(logsRes.logs);
@@ -363,10 +395,10 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
         </div>
 
         {/* Segmented Control */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
           <button
             type="button"
-            onClick={() => setSection('applications')}
+            onClick={() => selectSection('applications')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               section === 'applications'
                 ? 'bg-white text-slate-900 shadow-sm'
@@ -377,18 +409,29 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSection('products')}
+            onClick={() => selectSection('products')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               section === 'products'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Products &amp; Gallery ({products.length})
+            Products &amp; 2 HTML Sites ({products.length})
           </button>
           <button
             type="button"
-            onClick={() => setSection('api-keys')}
+            onClick={() => selectSection('sites')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'sites'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Publish HTML &amp; Subdomains ({sites.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => selectSection('api-keys')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               section === 'api-keys'
                 ? 'bg-white text-slate-900 shadow-sm'
@@ -399,7 +442,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSection('analytics')}
+            onClick={() => selectSection('analytics')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               section === 'analytics'
                 ? 'bg-white text-slate-900 shadow-sm'
@@ -932,6 +975,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
           defaultApiServer={defaultDemoServer}
           publicRenderUrl={PUBLIC_RENDER_URL}
           ownerEmail={user.email}
+        />
+      )}
+
+      {/* SECTION: PUBLISHED SITES & SUBDOMAINS */}
+      {section === 'sites' && (
+        <PublishedSitesSection
+          apps={apps}
+          sites={sites}
+          hosting={hostingConfig}
+          onRefresh={loadConsoleData}
+          defaultApiServer={defaultDemoServer}
         />
       )}
 

@@ -48,4 +48,11 @@ export const env = {
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
   imgbbApiKey: (process.env.IMGBB_API_KEY || '').trim(),
+  supabaseUrl: (process.env.SUPABASE_URL || 'https://bqqhyogshdbgwnoovvwh.supabase.co').trim().replace(/\/+$/, ''),
+  supabaseProjectId: (process.env.SUPABASE_PROJECT_ID || 'bqqhyogshdbgwnoovvwh').trim(),
+  supabasePublishableKey: (
+    process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_m5U6-X0UQwrui6iEQMZP8g_B-ugR2YF'
+  ).trim(),
+  supabaseServiceRoleKey: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+  customBaseDomain: (process.env.CUSTOM_BASE_DOMAIN || '').trim().toLowerCase(),
 };

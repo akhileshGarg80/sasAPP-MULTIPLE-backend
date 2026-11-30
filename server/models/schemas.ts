@@ -174,6 +174,28 @@ const ProductSchema = new Schema(
   { timestamps: true }
 );
 
+const PublishedSiteSchema = new Schema(
+  {
+    siteId: { type: String, required: true, unique: true, index: true },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    ownerUid: { type: String, required: true, index: true },
+    appId: { type: String, default: '', index: true },
+    clientId: { type: String, default: '' },
+    title: { type: String, required: true, trim: true },
+    siteType: {
+      type: String,
+      enum: ['public-store', 'seller-admin', 'oauth-login', 'custom'],
+      default: 'custom',
+    },
+    htmlContent: { type: String, required: true },
+    supabaseObjectPath: { type: String, default: '' },
+    supabasePublicUrl: { type: String, default: '' },
+    viewsCount: { type: Number, default: 0 },
+    status: { type: String, enum: ['live', 'disabled'], default: 'live' },
+  },
+  { timestamps: true }
+);
+
 export type UserProfileDoc = InferSchemaType<typeof UserProfileSchema>;
 export type ApplicationDoc = InferSchemaType<typeof ApplicationSchema>;
 export type ApiKeyDoc = InferSchemaType<typeof ApiKeySchema>;
@@ -183,6 +205,7 @@ export type SessionDoc = InferSchemaType<typeof SessionSchema>;
 export type AuditLogDoc = InferSchemaType<typeof AuditLogSchema>;
 export type ApiUsageMetricDoc = InferSchemaType<typeof ApiUsageMetricSchema>;
 export type ProductDoc = InferSchemaType<typeof ProductSchema>;
+export type PublishedSiteDoc = InferSchemaType<typeof PublishedSiteSchema>;
 
 export const UserProfileModel =
   mongoose.models.UserProfile || mongoose.model('UserProfile', UserProfileSchema);
@@ -202,3 +225,5 @@ export const ApiUsageMetricModel =
   mongoose.models.ApiUsageMetric || mongoose.model('ApiUsageMetric', ApiUsageMetricSchema);
 export const ProductModel =
   mongoose.models.Product || mongoose.model('Product', ProductSchema);
+export const PublishedSiteModel =
+  mongoose.models.PublishedSite || mongoose.model('PublishedSite', PublishedSiteSchema);

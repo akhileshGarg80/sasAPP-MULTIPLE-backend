@@ -3,6 +3,10 @@ import swaggerUi from 'swagger-ui-express';
 import { firebaseConfig } from './config/env.ts';
 import { jwksEndpoint, openIdDiscovery } from './controllers/oauthController.ts';
 import {
+  servePublishedSiteBySlug,
+  subdomainSiteMiddleware,
+} from './controllers/siteController.ts';
+import {
   apiUsageTelemetryMiddleware,
   createCorsMiddleware,
   rateLimitMiddleware,
@@ -61,10 +65,16 @@ export function createApp() {
   app.use(securityHeadersMiddleware);
   app.use(createCorsMiddleware());
   app.use('/api/v1/uploads/imgbb', express.json({ limit: '12mb' }));
+  app.use('/api/v1/sites', express.json({ limit: '1500kb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(sanitizeNoSqlPayload);
   app.use(apiUsageTelemetryMiddleware);
+
+  // Automatic Subdomain & Instant Live HTML Hosting
+  app.get('/sites/:slug', servePublishedSiteBySlug);
+  app.get('/s/:slug', servePublishedSiteBySlug);
+  app.use(subdomainSiteMiddleware);
 
   // OIDC Discovery & JWKS (Root standard paths)
   app.get('/.well-known/openid-configuration', openIdDiscovery);

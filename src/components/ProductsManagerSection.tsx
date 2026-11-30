@@ -5,10 +5,12 @@ import {
   Code2,
   Copy,
   Download,
+  ExternalLink,
   ImagePlus,
   MailPlus,
   Pencil,
   Plus,
+  Rocket,
   ShieldCheck,
   Trash2,
   UploadCloud,
@@ -96,6 +98,13 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
   const [emailInput, setEmailInput] = useState('');
   const [savingAccess, setSavingAccess] = useState(false);
   const [accessSavedMsg, setAccessSavedMsg] = useState<string | null>(null);
+  const [publicSlug, setPublicSlug] = useState('');
+  const [sellerSlug, setSellerSlug] = useState('');
+  const [publishingKind, setPublishingKind] = useState<'public' | 'seller' | null>(null);
+  const [publishedLinks, setPublishedLinks] = useState<{
+    public?: { liveUrl: string; renderUrl: string; subdomainUrl: string };
+    seller?: { liveUrl: string; renderUrl: string; subdomainUrl: string };
+  }>({});
 
   useEffect(() => {
     if (!appId && selectableApps.length > 0) {
@@ -113,6 +122,13 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
       setEditManagerUrl(matched.managerPortalUrl || '');
       setAllowedEmails(matched.allowedManagerEmails || []);
       setAccessSavedMsg(null);
+      const baseSlug = matched.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 22) || 'my-site';
+      setPublicSlug(`${baseSlug}-shop`);
+      setSellerSlug(`${baseSlug}-admin`);
     }
   }, [htmlClientId, apps]);
 
@@ -380,6 +396,39 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handlePublishDirectly = async (kind: 'public' | 'seller') => {
+    if (!selectedHtmlApp) return;
+    const content = kind === 'public' ? generatedPublicHtml : generatedSellerHtml;
+    const chosenSlug = (kind === 'public' ? publicSlug : sellerSlug).trim();
+    if (!content || !chosenSlug) return;
+
+    setError(null);
+    setPublishingKind(kind);
+    try {
+      const res = await platformApi.publishSite({
+        slug: chosenSlug,
+        title: `${storeTitle} (${kind === 'public' ? 'Storefront' : 'Seller Admin'})`,
+        htmlContent: content,
+        siteType: kind === 'public' ? 'public-store' : 'seller-admin',
+        appId: selectedHtmlApp.appId,
+        clientId: selectedHtmlApp.clientId,
+      });
+      setPublishedLinks((prev) => ({
+        ...prev,
+        [kind]: {
+          liveUrl: res.site.urls.instantUrl,
+          renderUrl: res.site.urls.renderInstantUrl,
+          subdomainUrl: res.site.urls.subdomainUrl,
+        },
+      }));
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to publish live HTML.');
+    } finally {
+      setPublishingKind(null);
+    }
+  };
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -641,7 +690,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={!generatedPublicHtml}
@@ -653,7 +702,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>{copiedFlag === 'public-html' ? 'Copied Public HTML' : 'Copy Public HTML'}</span>
+                    <span>{copiedFlag === 'public-html' ? 'Copied Public HTML' : 'Copy HTML'}</span>
                   </button>
                   <button
                     type="button"
@@ -662,11 +711,65 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                       e.stopPropagation();
                       handleDownloadHtml('public');
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Storefront</span>
+                    <span>Download</span>
                   </button>
+                </div>
+
+                {/* 1-Click Direct Publish & Subdomain for Storefront */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="pt-2 border-t border-slate-200/80 space-y-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={publicSlug}
+                      onChange={(e) => setPublicSlug(e.target.value)}
+                      placeholder="storefront-slug"
+                      className="flex-1 px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={publishingKind === 'public' || !generatedPublicHtml || !publicSlug.trim()}
+                      onClick={() => void handlePublishDirectly('public')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Rocket className="w-3.5 h-3.5" />
+                      <span>{publishingKind === 'public' ? 'Publishing...' : 'Publish Live'}</span>
+                    </button>
+                  </div>
+                  {publishedLinks.public && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-[11px] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-emerald-900 truncate">
+                          {publishedLinks.public.renderUrl}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyText('pub-live-url', publishedLinks.public!.renderUrl)
+                            }
+                            className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                          >
+                            {copiedFlag === 'pub-live-url' ? 'Copied' : 'Copy'}
+                          </button>
+                          <a
+                            href={publishedLinks.public.liveUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 text-emerald-800 font-semibold hover:underline"
+                          >
+                            <span>Open</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -690,7 +793,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={!generatedSellerHtml}
@@ -702,7 +805,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>{copiedFlag === 'seller-html' ? 'Copied Seller HTML' : 'Copy Seller HTML'}</span>
+                    <span>{copiedFlag === 'seller-html' ? 'Copied Seller HTML' : 'Copy HTML'}</span>
                   </button>
                   <button
                     type="button"
@@ -711,11 +814,65 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                       e.stopPropagation();
                       handleDownloadHtml('seller');
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Seller Admin</span>
+                    <span>Download</span>
                   </button>
+                </div>
+
+                {/* 1-Click Direct Publish & Subdomain for Seller Admin */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="pt-2 border-t border-slate-200/80 space-y-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={sellerSlug}
+                      onChange={(e) => setSellerSlug(e.target.value)}
+                      placeholder="seller-admin-slug"
+                      className="flex-1 px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={publishingKind === 'seller' || !generatedSellerHtml || !sellerSlug.trim()}
+                      onClick={() => void handlePublishDirectly('seller')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Rocket className="w-3.5 h-3.5" />
+                      <span>{publishingKind === 'seller' ? 'Publishing...' : 'Publish Live'}</span>
+                    </button>
+                  </div>
+                  {publishedLinks.seller && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-[11px] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-emerald-900 truncate">
+                          {publishedLinks.seller.renderUrl}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyText('seller-live-url', publishedLinks.seller!.renderUrl)
+                            }
+                            className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                          >
+                            {copiedFlag === 'seller-live-url' ? 'Copied' : 'Copy'}
+                          </button>
+                          <a
+                            href={publishedLinks.seller.liveUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 text-emerald-800 font-semibold hover:underline"
+                          >
+                            <span>Open</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -11,6 +11,7 @@ import {
   AuditLogModel,
   OAuthCodeModel,
   ProductModel,
+  PublishedSiteModel,
   RefreshTokenModel,
   SessionModel,
   UserProfileModel,
@@ -169,6 +170,23 @@ export interface ProductRecord {
   updatedAt: string;
 }
 
+export interface PublishedSiteRecord {
+  siteId: string;
+  slug: string;
+  ownerUid: string;
+  appId: string;
+  clientId: string;
+  title: string;
+  siteType: 'public-store' | 'seller-admin' | 'oauth-login' | 'custom';
+  htmlContent: string;
+  supabaseObjectPath: string;
+  supabasePublicUrl: string;
+  viewsCount: number;
+  status: 'live' | 'disabled';
+  createdAt: string;
+  updatedAt: string;
+}
+
 class PlatformDataStore {
   private useMongo = false;
   private users = new Map<string, UserProfileRecord>();
@@ -180,6 +198,7 @@ class PlatformDataStore {
   private auditLogs: AuditLogRecord[] = [];
   private usageMetrics: ApiUsageMetricRecord[] = [];
   private products = new Map<string, ProductRecord>();
+  private publishedSites = new Map<string, PublishedSiteRecord>();
 
   private snapshotPath = path.join(os.tmpdir(), 'vanguard-auth-store.json');
 
@@ -194,12 +213,14 @@ class PlatformDataStore {
         sessions?: SessionRecord[];
         auditLogs?: AuditLogRecord[];
         products?: ProductRecord[];
+        publishedSites?: PublishedSiteRecord[];
       };
       raw.users?.forEach((u) => this.users.set(u.uid, u));
       raw.applications?.forEach((a) => this.applications.set(a.appId, a));
       raw.apiKeys?.forEach((k) => this.apiKeys.set(k.keyId, k));
       raw.sessions?.forEach((s) => this.sessions.set(s.sessionId, s));
       raw.products?.forEach((p) => this.products.set(p.productId, p));
+      raw.publishedSites?.forEach((site) => this.publishedSites.set(site.siteId, site));
       if (Array.isArray(raw.auditLogs)) this.auditLogs = raw.auditLogs.slice(0, 500);
     } catch {
       // Ignore corrupt snapshot
@@ -215,6 +236,7 @@ class PlatformDataStore {
         apiKeys: Array.from(this.apiKeys.values()),
         sessions: Array.from(this.sessions.values()),
         products: Array.from(this.products.values()),
+        publishedSites: Array.from(this.publishedSites.values()),
         auditLogs: this.auditLogs.slice(0, 200),
       };
       fs.writeFileSync(this.snapshotPath, JSON.stringify(payload), 'utf8');
@@ -796,6 +818,76 @@ class PlatformDataStore {
     return true;
   }
 
+  // ---- Published Sites & Subdomains ----
+  async savePublishedSite(site: PublishedSiteRecord): Promise<PublishedSiteRecord> {
+    if (this.useMongo) {
+      const doc = await PublishedSiteModel.findOneAndUpdate(
+        { siteId: site.siteId },
+        { $set: site },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizePublishedSite(doc);
+    }
+    this.publishedSites.set(site.siteId, site);
+    this.saveLocalSnapshot();
+    return site;
+  }
+
+  async findPublishedSiteBySlug(slug: string): Promise<PublishedSiteRecord | null> {
+    const cleanSlug = slug.trim().toLowerCase();
+    if (this.useMongo) {
+      const doc = await PublishedSiteModel.findOne({ slug: cleanSlug }).lean();
+      return doc ? this.normalizePublishedSite(doc) : null;
+    }
+    for (const site of this.publishedSites.values()) {
+      if (site.slug.toLowerCase() === cleanSlug) return site;
+    }
+    return null;
+  }
+
+  async findPublishedSiteById(siteId: string): Promise<PublishedSiteRecord | null> {
+    if (this.useMongo) {
+      const doc = await PublishedSiteModel.findOne({ siteId }).lean();
+      return doc ? this.normalizePublishedSite(doc) : null;
+    }
+    return this.publishedSites.get(siteId) || null;
+  }
+
+  async listPublishedSitesByOwner(ownerUid: string): Promise<PublishedSiteRecord[]> {
+    if (this.useMongo) {
+      const docs = await PublishedSiteModel.find({ ownerUid }).sort({ updatedAt: -1 }).lean();
+      return docs.map((d) => this.normalizePublishedSite(d));
+    }
+    return Array.from(this.publishedSites.values())
+      .filter((s) => s.ownerUid === ownerUid)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async incrementPublishedSiteViews(siteId: string): Promise<void> {
+    if (this.useMongo) {
+      await PublishedSiteModel.updateOne({ siteId }, { $inc: { viewsCount: 1 } });
+      return;
+    }
+    const existing = this.publishedSites.get(siteId);
+    if (existing) {
+      existing.viewsCount += 1;
+      this.publishedSites.set(siteId, existing);
+      this.saveLocalSnapshot();
+    }
+  }
+
+  async deletePublishedSite(siteId: string, ownerUid: string): Promise<boolean> {
+    if (this.useMongo) {
+      const res = await PublishedSiteModel.deleteOne({ siteId, ownerUid });
+      return res.deletedCount > 0;
+    }
+    const existing = this.publishedSites.get(siteId);
+    if (!existing || existing.ownerUid !== ownerUid) return false;
+    this.publishedSites.delete(siteId);
+    this.saveLocalSnapshot();
+    return true;
+  }
+
   // ---- Normalizers ----
   private normalizeUser(doc: any): UserProfileRecord {
     return {
@@ -907,6 +999,27 @@ class PlatformDataStore {
           }))
         : [],
       status: (doc.status === 'draft' ? 'draft' : 'published') as 'published' | 'draft',
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizePublishedSite(doc: any): PublishedSiteRecord {
+    return {
+      siteId: String(doc.siteId),
+      slug: String(doc.slug).toLowerCase(),
+      ownerUid: String(doc.ownerUid),
+      appId: String(doc.appId || ''),
+      clientId: String(doc.clientId || ''),
+      title: String(doc.title || ''),
+      siteType: (['public-store', 'seller-admin', 'oauth-login', 'custom'].includes(doc.siteType)
+        ? doc.siteType
+        : 'custom') as PublishedSiteRecord['siteType'],
+      htmlContent: String(doc.htmlContent || ''),
+      supabaseObjectPath: String(doc.supabaseObjectPath || ''),
+      supabasePublicUrl: String(doc.supabasePublicUrl || ''),
+      viewsCount: Number(doc.viewsCount || 0),
+      status: (doc.status === 'disabled' ? 'disabled' : 'live') as 'live' | 'disabled',
       createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
       updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
     };

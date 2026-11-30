@@ -4,9 +4,11 @@ import type {
   DeveloperApiKey,
   DeveloperApplication,
   DeveloperProduct,
+  HostingConfigInfo,
   OAuthClientMetadata,
   ProductImage,
   ProductSpec,
+  PublishedSiteSummary,
   SessionRecord,
   UsageAnalytics,
   UserProfile,
@@ -279,6 +281,35 @@ export const platformApi = {
 
   deleteProduct: (productId: string) =>
     apiRequest<{ ok: boolean }>(`/api/v1/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+    }),
+
+  listSites: () =>
+    apiRequest<{ sites: PublishedSiteSummary[]; hosting: HostingConfigInfo }>('/api/v1/sites'),
+
+  checkSiteSlug: (slug: string) =>
+    apiRequest<{ slug: string; available: boolean; ownedByCaller?: boolean; error?: string }>(
+      `/api/v1/sites/check-slug?slug=${encodeURIComponent(slug)}`
+    ),
+
+  publishSite: (payload: {
+    slug: string;
+    title?: string;
+    htmlContent: string;
+    siteType?: 'public-store' | 'seller-admin' | 'oauth-login' | 'custom';
+    appId?: string;
+    clientId?: string;
+  }) =>
+    apiRequest<{
+      site: PublishedSiteSummary;
+      supabaseSync: { synced: boolean; objectPath: string; publicUrl: string; note: string };
+    }>('/api/v1/sites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSite: (siteId: string) =>
+    apiRequest<{ ok: boolean }>(`/api/v1/sites/${encodeURIComponent(siteId)}`, {
       method: 'DELETE',
     }),
 };
