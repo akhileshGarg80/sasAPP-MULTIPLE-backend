@@ -66,6 +66,7 @@ export function createApp() {
   app.use(createCorsMiddleware());
   app.use('/api/v1/uploads/imgbb', express.json({ limit: '12mb' }));
   app.use('/api/v1/sites', express.json({ limit: '1500kb' }));
+  app.use('/api/v1/maps', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(sanitizeNoSqlPayload);

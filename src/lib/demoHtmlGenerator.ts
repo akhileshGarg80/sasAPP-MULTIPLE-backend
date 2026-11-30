@@ -1589,3 +1589,491 @@ export function buildProductStoreHtmlDemo(
 ): string {
   return buildPublicCatalogHtmlDemo(apiServerUrl, clientId, storeTitle);
 }
+
+export function buildPublicOsmViewerHtmlDemo(
+  apiServerUrl: string,
+  clientId: string,
+  mapTitle = 'Public OpenStreetMap Directory'
+): string {
+  const cleanServer = apiServerUrl.replace(/\/+$/, '');
+  const safeTitle = mapTitle.replace(/[<>&"]/g, '');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle} — Live OpenStreetMap</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+    header { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: #64748b; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #ffffff; }
+    .layout { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .sidebar { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; max-height: 620px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .pin-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; cursor: pointer; transition: border-color 0.15s ease; }
+    .pin-card:hover { border-color: #2563eb; background: #f8fafc; }
+    .pin-title { font-size: 14px; font-weight: 700; margin: 0; }
+    .pin-meta { font-size: 11px; color: #64748b; margin-top: 3px; }
+    .pin-coords { font-size: 11px; font-family: ui-monospace, monospace; color: #475569; margin-top: 4px; }
+    .pin-payload { margin-top: 6px; padding: 6px 8px; background: #f1f5f9; border-radius: 6px; font-size: 11px; font-family: ui-monospace, monospace; color: #0f172a; word-break: break-word; }
+    #map { width: 100%; height: 620px; border-radius: 12px; border: 1px solid #e2e8f0; background: #e2e8f0; }
+    .empty { text-align: center; padding: 28px 12px; color: #64748b; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1 id="map-heading">${safeTitle}</h1>
+      <p id="map-sub">Public OpenStreetMap Live Feed · Powered by VanguardAuth Geo API</p>
+    </div>
+    <div class="controls">
+      <input id="search-box" type="search" placeholder="Search places, tags, or data..." />
+      <select id="cat-select"><option value="All">All Categories</option></select>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div style="font-size:12px;color:#475569;font-weight:600;" id="pin-count">Loading OpenStreetMap pins...</div>
+      <div id="pin-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </aside>
+    <div id="map"></div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const API_SERVER = '${cleanServer}';
+    const CLIENT_ID = '${clientId}';
+
+    const map = L.map('map').setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+    let allLocations = [];
+    const markerById = new Map();
+
+    function buildPopupNode(loc) {
+      const box = document.createElement('div');
+      box.style.minWidth = '200px';
+      box.style.fontFamily = 'system-ui, sans-serif';
+      const title = document.createElement('div');
+      title.style.fontWeight = '700';
+      title.style.fontSize = '14px';
+      title.textContent = loc.title;
+      box.appendChild(title);
+
+      const cat = document.createElement('div');
+      cat.style.fontSize = '11px';
+      cat.style.color = '#2563eb';
+      cat.style.marginTop = '2px';
+      cat.textContent = loc.category || 'General';
+      box.appendChild(cat);
+
+      if (loc.address) {
+        const addr = document.createElement('div');
+        addr.style.fontSize = '12px';
+        addr.style.color = '#475569';
+        addr.style.marginTop = '4px';
+        addr.textContent = loc.address;
+        box.appendChild(addr);
+      }
+
+      if (loc.description) {
+        const desc = document.createElement('div');
+        desc.style.fontSize = '12px';
+        desc.style.marginTop = '4px';
+        desc.textContent = loc.description;
+        box.appendChild(desc);
+      }
+
+      if (loc.payload && Object.keys(loc.payload).length > 0) {
+        const pre = document.createElement('pre');
+        pre.style.background = '#f1f5f9';
+        pre.style.padding = '6px';
+        pre.style.borderRadius = '6px';
+        pre.style.fontSize = '11px';
+        pre.style.marginTop = '6px';
+        pre.style.whiteSpace = 'pre-wrap';
+        pre.textContent = JSON.stringify(loc.payload, null, 2);
+        box.appendChild(pre);
+      }
+      return box;
+    }
+
+    function renderListAndMarkers() {
+      const q = (document.getElementById('search-box').value || '').trim().toLowerCase();
+      const cat = document.getElementById('cat-select').value || 'All';
+      const filtered = allLocations.filter(function (loc) {
+        const catOk = cat === 'All' || (loc.category || 'General') === cat;
+        const txt = (loc.title + ' ' + loc.address + ' ' + loc.description + ' ' + JSON.stringify(loc.payload || {})).toLowerCase();
+        return catOk && (!q || txt.includes(q));
+      });
+
+      document.getElementById('pin-count').textContent = filtered.length + ' OpenStreetMap locations';
+      const list = document.getElementById('pin-list');
+      list.textContent = '';
+      markersLayer.clearLayers();
+      markerById.clear();
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'No published locations matched your filter.';
+        list.appendChild(empty);
+        return;
+      }
+
+      const latLngs = [];
+      filtered.forEach(function (loc) {
+        const marker = L.circleMarker([loc.latitude, loc.longitude], {
+          radius: 8,
+          color: '#1d4ed8',
+          fillColor: '#2563eb',
+          fillOpacity: 0.85,
+          weight: 2,
+        }).bindPopup(buildPopupNode(loc));
+        marker.addTo(markersLayer);
+        markerById.set(loc.locationId, marker);
+        latLngs.push([loc.latitude, loc.longitude]);
+
+        const card = document.createElement('div');
+        card.className = 'pin-card';
+        card.addEventListener('click', function () {
+          map.setView([loc.latitude, loc.longitude], 14);
+          marker.openPopup();
+        });
+
+        const t = document.createElement('h3');
+        t.className = 'pin-title';
+        t.textContent = loc.title;
+        card.appendChild(t);
+
+        const m = document.createElement('div');
+        m.className = 'pin-meta';
+        m.textContent = (loc.category || 'General') + (loc.address ? ' · ' + loc.address : '');
+        card.appendChild(m);
+
+        const c = document.createElement('div');
+        c.className = 'pin-coords';
+        c.textContent = loc.latitude.toFixed(5) + ', ' + loc.longitude.toFixed(5);
+        card.appendChild(c);
+
+        if (loc.payload && Object.keys(loc.payload).length > 0) {
+          const p = document.createElement('div');
+          p.className = 'pin-payload';
+          p.textContent = JSON.stringify(loc.payload);
+          card.appendChild(p);
+        }
+
+        list.appendChild(card);
+      });
+
+      if (latLngs.length > 0) {
+        map.fitBounds(L.latLngBounds(latLngs), { padding: [36, 36], maxZoom: 14 });
+      }
+    }
+
+    async function loadPublicMap() {
+      try {
+        const res = await fetch(API_SERVER + '/api/v1/public/maps/locations?clientId=' + encodeURIComponent(CLIENT_ID));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load locations');
+        if (data.application && data.application.name) {
+          document.getElementById('map-heading').textContent = data.application.name + ' — Live Map';
+        }
+        allLocations = Array.isArray(data.locations) ? data.locations : [];
+
+        const cats = Array.from(new Set(allLocations.map(function (l) { return l.category || 'General'; })));
+        const sel = document.getElementById('cat-select');
+        cats.forEach(function (c) {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c;
+          sel.appendChild(opt);
+        });
+        renderListAndMarkers();
+      } catch (err) {
+        document.getElementById('pin-count').textContent = err && err.message ? err.message : 'Unable to fetch public map data';
+      }
+    }
+
+    document.getElementById('search-box').addEventListener('input', renderListAndMarkers);
+    document.getElementById('cat-select').addEventListener('change', renderListAndMarkers);
+    loadPublicMap();
+  </script>
+</body>
+</html>`;
+}
+
+export function buildSmartOsmCollectorHtmlDemo(
+  apiServerUrl: string,
+  clientId: string,
+  portalTitle = 'Smart OpenStreetMap Collector (localStorage First + Direct Sync)'
+): string {
+  const cleanServer = apiServerUrl.replace(/\/+$/, '');
+  const safeTitle = portalTitle.replace(/[<>&"]/g, '');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 24px 20px; }
+    .bar { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 19px; font-weight: 700; }
+    .sub { font-size: 12px; color: #64748b; margin-top: 3px; }
+    .grid { display: grid; grid-template-columns: 400px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin: 10px 0 4px; }
+    input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; }
+    button { background: #2563eb; color: #ffffff; border: 0; padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #0f172a; }
+    button.ghost { background: #f1f5f9; color: #0f172a; }
+    #map { width: 100%; height: 520px; border-radius: 12px; border: 1px solid #e2e8f0; }
+    .status { font-size: 12px; padding: 10px 12px; border-radius: 8px; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+    .err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <div>
+        <h1>${safeTitle}</h1>
+        <div class="sub">Step 1: Checks site localStorage · Step 2: Syncs existing data if found · Step 3: Saves all new pins directly</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="login-btn" type="button">Sign In with VanguardAuth</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <label>localStorage Key to Inspect First</label>
+        <input id="ls-key" value="osm_places" />
+
+        <label>Optional API Key (or Sign In with VanguardAuth above)</label>
+        <input id="api-key-input" type="password" placeholder="vg_live_... (optional if signed in)" />
+
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button id="sync-btn" type="button" class="secondary" style="flex:1;">Run localStorage Check &amp; Sync</button>
+        </div>
+
+        <div id="sync-banner" class="status" style="display:none;"></div>
+
+        <hr style="border:0;border-top:1px solid #e2e8f0;margin:16px 0;" />
+
+        <div style="font-size:14px;font-weight:700;">Add OpenStreetMap Pin (Click Map or Enter Coordinates)</div>
+        <form id="pin-form">
+          <label>Title / Name</label>
+          <input id="p-title" required placeholder="Central Warehouse" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label>Latitude</label>
+              <input id="p-lat" type="number" step="any" required value="28.6139" />
+            </div>
+            <div>
+              <label>Longitude</label>
+              <input id="p-lng" type="number" step="any" required value="77.2090" />
+            </div>
+          </div>
+          <label>Category</label>
+          <input id="p-cat" value="Store" />
+          <label>Address</label>
+          <input id="p-addr" placeholder="Connaught Place, New Delhi" />
+          <label>Custom JSON Data (Any fields from any project)</label>
+          <textarea id="p-payload" rows="3">{"openHours":"9AM - 9PM","delivery":true}</textarea>
+          <button type="submit" style="width:100%;margin-top:12px;">Save Directly to Backend</button>
+        </form>
+      </div>
+
+      <div>
+        <div id="map"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const API_SERVER = '${cleanServer}';
+    const CLIENT_ID = '${clientId}';
+    const REDIRECT_URI = window.location.origin + window.location.pathname;
+    let bearerToken = '';
+
+    const map = L.map('map').setView([28.6139, 77.2090], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    const layer = L.layerGroup().addTo(map);
+
+    map.on('click', function (e) {
+      document.getElementById('p-lat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('p-lng').value = e.latlng.lng.toFixed(6);
+    });
+
+    function showStatus(msg, cls) {
+      const el = document.getElementById('sync-banner');
+      el.style.display = 'block';
+      el.className = 'status ' + (cls || '');
+      el.textContent = msg;
+    }
+
+    function authHeaders() {
+      const apiKey = document.getElementById('api-key-input').value.trim();
+      const h = { 'Content-Type': 'application/json' };
+      if (bearerToken) h['Authorization'] = 'Bearer ' + bearerToken;
+      else if (apiKey) h['x-api-key'] = apiKey;
+      return h;
+    }
+
+    function renderPins(locations) {
+      layer.clearLayers();
+      locations.forEach(function (loc) {
+        const div = document.createElement('div');
+        div.textContent = loc.title + ' (' + loc.source + ')';
+        L.circleMarker([loc.latitude, loc.longitude], { radius: 8, color: '#1d4ed8', fillColor: '#2563eb', fillOpacity: 0.85 })
+          .bindPopup(div)
+          .addTo(layer);
+      });
+    }
+
+    async function runSmartSync() {
+      const lsKey = document.getElementById('ls-key').value.trim() || 'osm_places';
+      let localItems = [];
+      let found = false;
+      try {
+        const raw = localStorage.getItem(lsKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            localItems = parsed;
+            found = true;
+          }
+        }
+      } catch {}
+
+      const res = await fetch(API_SERVER + '/api/v1/maps/locations/sync', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          clientId: CLIENT_ID,
+          localStorageFound: found,
+          localStorageKey: lsKey,
+          items: localItems,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showStatus(data.error || 'Sync failed (sign in or enter x-api-key)', 'err');
+        return;
+      }
+      if (data.mode === 'migrated_local_storage_then_direct') {
+        localStorage.removeItem(lsKey);
+        localStorage.setItem(lsKey + '_migrated', 'true');
+        showStatus('Imported ' + data.migratedCount + ' pins from localStorage -> now saving directly to backend!', 'ok');
+      } else {
+        showStatus('localStorage was empty -> direct backend storage is active!', 'ok');
+      }
+      renderPins(data.locations || []);
+    }
+
+    document.getElementById('sync-btn').addEventListener('click', runSmartSync);
+
+    document.getElementById('pin-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      let payload = {};
+      try {
+        const rawP = document.getElementById('p-payload').value.trim();
+        if (rawP) payload = JSON.parse(rawP);
+      } catch {
+        showStatus('Custom JSON Data must be valid JSON', 'err');
+        return;
+      }
+      const res = await fetch(API_SERVER + '/api/v1/maps/locations', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          clientId: CLIENT_ID,
+          title: document.getElementById('p-title').value.trim(),
+          category: document.getElementById('p-cat').value.trim() || 'General',
+          latitude: Number(document.getElementById('p-lat').value),
+          longitude: Number(document.getElementById('p-lng').value),
+          address: document.getElementById('p-addr').value.trim(),
+          payload: payload,
+          source: 'direct_api',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showStatus(data.error || 'Save failed', 'err');
+        return;
+      }
+      showStatus('Saved directly to OpenStreetMap backend: ' + data.location.title, 'ok');
+      await runSmartSync();
+    });
+
+    // OAuth PKCE Login helper
+    function b64u(bytes) {
+      let b = '';
+      for (let i = 0; i < bytes.length; i++) b += String.fromCharCode(bytes[i]);
+      return btoa(b).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+    }
+    document.getElementById('login-btn').addEventListener('click', async function () {
+      const arr = new Uint8Array(32);
+      crypto.getRandomValues(arr);
+      const verifier = b64u(arr);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const challenge = b64u(new Uint8Array(digest));
+      sessionStorage.setItem('vg_osm_verifier', verifier);
+      const authUrl = new URL(API_SERVER + '/oauth/authorize');
+      authUrl.searchParams.set('client_id', CLIENT_ID);
+      authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'openid profile email');
+      authUrl.searchParams.set('code_challenge', challenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      window.location.assign(authUrl.toString());
+    });
+
+    (async function () {
+      const code = new URLSearchParams(window.location.search).get('code');
+      const verifier = sessionStorage.getItem('vg_osm_verifier');
+      if (code && verifier) {
+        const r = await fetch(API_SERVER + '/api/v1/oauth/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            grant_type: 'authorization_code',
+            code: code,
+            client_id: CLIENT_ID,
+            redirect_uri: REDIRECT_URI,
+            code_verifier: verifier,
+          }),
+        });
+        const t = await r.json();
+        if (r.ok && t.access_token) {
+          bearerToken = t.access_token;
+          window.history.replaceState({}, '', REDIRECT_URI);
+          document.getElementById('login-btn').textContent = 'Signed In';
+          await runSmartSync();
+        }
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}

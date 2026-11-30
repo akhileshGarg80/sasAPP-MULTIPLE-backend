@@ -16,6 +16,8 @@ export function buildOpenApiSpec(serverUrl: string) {
       { name: 'Applications', description: 'Developer OAuth client registration, redirect URI allowlists, and secret rotation' },
       { name: 'API Keys', description: 'Scoped developer API key generation and revocation' },
       { name: 'Products & Gallery', description: 'Multi-image product management with ImgBB hosting and public storefront APIs' },
+      { name: 'OpenStreetMap & Geo API', description: 'Store OpenStreetMap coordinates & flexible JSON with localStorage-first auto-sync and public GeoJSON feeds' },
+      { name: 'HTML Hosting & Subdomains', description: 'Publish custom HTML directly for instant URLs and automatic subdomains' },
       { name: 'Analytics & Audit', description: 'API request telemetry and immutable security audit events' },
     ],
     components: {
@@ -370,6 +372,62 @@ export function buildOpenApiSpec(serverUrl: string) {
             { name: 'q', in: 'query', required: false, schema: { type: 'string' } },
           ],
           responses: { '200': { description: 'Published products catalog with image galleries' } },
+        },
+      },
+      '/api/v1/maps/locations': {
+        get: {
+          tags: ['OpenStreetMap & Geo API'],
+          summary: 'List saved OpenStreetMap pins & flexible metadata for your application',
+          security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
+          responses: { '200': { description: 'OpenStreetMap locations and migration stats' } },
+        },
+        post: {
+          tags: ['OpenStreetMap & Geo API'],
+          summary: 'Direct save/upsert OpenStreetMap pin + arbitrary custom JSON payload',
+          security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
+          responses: { '201': { description: 'Location saved cleanly' } },
+        },
+      },
+      '/api/v1/maps/locations/sync': {
+        post: {
+          tags: ['OpenStreetMap & Geo API'],
+          summary: 'Smart conditional sync: imports existing localStorage items first if found, otherwise activates direct backend storage',
+          security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
+          responses: { '200': { description: 'Sync summary and live locations array' } },
+        },
+      },
+      '/api/v1/public/maps/locations': {
+        get: {
+          tags: ['OpenStreetMap & Geo API'],
+          summary: 'Public read-only API returning published OpenStreetMap markers for any website (CORS enabled)',
+          parameters: [
+            { name: 'clientId', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'category', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'q', in: 'query', required: false, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Sanitized published locations + geographic bounds' } },
+        },
+      },
+      '/api/v1/public/maps/geojson': {
+        get: {
+          tags: ['OpenStreetMap & Geo API'],
+          summary: 'Public RFC 7946 GeoJSON FeatureCollection for Leaflet/OpenStreetMap viewers',
+          parameters: [{ name: 'clientId', in: 'query', required: false, schema: { type: 'string' } }],
+          responses: { '200': { description: 'GeoJSON FeatureCollection' } },
+        },
+      },
+      '/api/v1/sites': {
+        get: {
+          tags: ['HTML Hosting & Subdomains'],
+          summary: 'List published HTML sites and subdomain hosting metadata',
+          security: [{ BearerAuth: [] }],
+          responses: { '200': { description: 'List of published HTML sites' } },
+        },
+        post: {
+          tags: ['HTML Hosting & Subdomains'],
+          summary: 'Publish standalone HTML site for instant URL & automatic subdomain',
+          security: [{ BearerAuth: [] }],
+          responses: { '201': { description: 'Published site summary and instant URLs' } },
         },
       },
       '/api/v1/analytics/usage': {

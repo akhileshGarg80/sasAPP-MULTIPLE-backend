@@ -19,10 +19,12 @@ import type {
   DeveloperApplication,
   DeveloperProduct,
   HostingConfigInfo,
+  MapLocationItem,
   PublishedSiteSummary,
   UsageAnalytics,
   UserProfile,
 } from '../types/platform.ts';
+import { OpenStreetMapSection } from './OpenStreetMapSection.tsx';
 import { ProductsManagerSection } from './ProductsManagerSection.tsx';
 import { PublishedSitesSection } from './PublishedSitesSection.tsx';
 import type { ConsoleSection, NavTab } from './TopNav.tsx';
@@ -45,6 +47,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [section, setSection] = useState<ConsoleSection>(activeSection || 'applications');
   const [apps, setApps] = useState<DeveloperApplication[]>([]);
   const [products, setProducts] = useState<DeveloperProduct[]>([]);
+  const [mapLocations, setMapLocations] = useState<MapLocationItem[]>([]);
   const [sites, setSites] = useState<PublishedSiteSummary[]>([]);
   const [hostingConfig, setHostingConfig] = useState<HostingConfigInfo | null>(null);
   const [apiKeys, setApiKeys] = useState<DeveloperApiKey[]>([]);
@@ -107,9 +110,14 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [appsRes, productsRes, sitesRes, keysRes, usageRes, logsRes] = await Promise.all([
+      const [appsRes, productsRes, mapsRes, sitesRes, keysRes, usageRes, logsRes] = await Promise.all([
         platformApi.listApplications(),
         platformApi.listProducts(),
+        platformApi.listMapLocations().catch(() => ({
+          locations: [] as MapLocationItem[],
+          total: 0,
+          stats: { migratedFromLocalStorage: 0, directApi: 0, published: 0 },
+        })),
         platformApi.listSites().catch(() => ({ sites: [] as PublishedSiteSummary[], hosting: null as HostingConfigInfo | null })),
         platformApi.listApiKeys(),
         platformApi.getUsageAnalytics(),
@@ -117,6 +125,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
       ]);
       setApps(appsRes.applications);
       setProducts(productsRes.products);
+      setMapLocations(mapsRes.locations);
       setSites(sitesRes.sites);
       setHostingConfig(sitesRes.hosting);
       setApiKeys(keysRes.apiKeys);
@@ -417,6 +426,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
             }`}
           >
             Products &amp; 2 HTML Sites ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => selectSection('maps')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'maps'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            OpenStreetMap ({mapLocations.length})
           </button>
           <button
             type="button"
@@ -975,6 +995,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
           defaultApiServer={defaultDemoServer}
           publicRenderUrl={PUBLIC_RENDER_URL}
           ownerEmail={user.email}
+        />
+      )}
+
+      {/* SECTION: OPENSTREETMAP & GEO API */}
+      {section === 'maps' && (
+        <OpenStreetMapSection
+          apps={apps}
+          locations={mapLocations}
+          onRefresh={loadConsoleData}
+          defaultApiServer={defaultDemoServer}
+          publicRenderUrl={PUBLIC_RENDER_URL}
         />
       )}
 

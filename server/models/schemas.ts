@@ -196,6 +196,33 @@ const PublishedSiteSchema = new Schema(
   { timestamps: true }
 );
 
+const MapLocationSchema = new Schema(
+  {
+    locationId: { type: String, required: true, unique: true, index: true },
+    appId: { type: String, required: true, index: true },
+    clientId: { type: String, required: true, index: true },
+    ownerUid: { type: String, required: true, index: true },
+    externalId: { type: String, default: '', index: true },
+    title: { type: String, required: true, trim: true },
+    category: { type: String, default: 'General', trim: true },
+    latitude: { type: Number, required: true },
+    longitude: { type: Number, required: true },
+    address: { type: String, default: '', trim: true },
+    description: { type: String, default: '', trim: true },
+    imageUrl: { type: String, default: '', trim: true },
+    source: {
+      type: String,
+      enum: ['localStorage_migrated', 'direct_api', 'console', 'external_sync'],
+      default: 'direct_api',
+    },
+    localStorageKey: { type: String, default: '' },
+    tags: { type: [String], default: [] },
+    payload: { type: Schema.Types.Mixed, default: {} },
+    status: { type: String, enum: ['published', 'draft'], default: 'published' },
+  },
+  { timestamps: true }
+);
+
 export type UserProfileDoc = InferSchemaType<typeof UserProfileSchema>;
 export type ApplicationDoc = InferSchemaType<typeof ApplicationSchema>;
 export type ApiKeyDoc = InferSchemaType<typeof ApiKeySchema>;
@@ -206,6 +233,7 @@ export type AuditLogDoc = InferSchemaType<typeof AuditLogSchema>;
 export type ApiUsageMetricDoc = InferSchemaType<typeof ApiUsageMetricSchema>;
 export type ProductDoc = InferSchemaType<typeof ProductSchema>;
 export type PublishedSiteDoc = InferSchemaType<typeof PublishedSiteSchema>;
+export type MapLocationDoc = InferSchemaType<typeof MapLocationSchema>;
 
 export const UserProfileModel =
   mongoose.models.UserProfile || mongoose.model('UserProfile', UserProfileSchema);
@@ -227,3 +255,5 @@ export const ProductModel =
   mongoose.models.Product || mongoose.model('Product', ProductSchema);
 export const PublishedSiteModel =
   mongoose.models.PublishedSite || mongoose.model('PublishedSite', PublishedSiteSchema);
+export const MapLocationModel =
+  mongoose.models.MapLocation || mongoose.model('MapLocation', MapLocationSchema);

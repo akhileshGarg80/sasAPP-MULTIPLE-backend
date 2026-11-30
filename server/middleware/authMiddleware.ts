@@ -105,6 +105,47 @@ export async function optionalApiKey(
   next();
 }
 
+export async function requireAuthOrApiKey(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const apiKey = req.headers['x-api-key'];
+  if (typeof apiKey === 'string' && apiKey.trim() && !req.headers.authorization) {
+    const record = await verifyDeveloperApiKey(apiKey.trim());
+    if (!record) {
+      res.status(401).json({ error: 'Invalid or revoked x-api-key.', code: 'invalid_api_key' });
+      return;
+    }
+    const app = await dataStore.findApplicationById(record.appId);
+    if (!app || app.status !== 'active') {
+      res.status(403).json({ error: 'Parent application for this API key is revoked.', code: 'app_revoked' });
+      return;
+    }
+    const ownerProfile = (await dataStore.findUserByUid(record.ownerUid)) || {
+      uid: record.ownerUid,
+      email: '',
+      displayName: 'API Key Client',
+      photoURL: '',
+      role: 'developer' as const,
+      emailVerified: true,
+      preferences: { theme: 'light' as const, securityAlerts: true, mfaEnforced: false },
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    req.authUser = ownerProfile;
+    req.apiKeyRecord = record;
+    req.apiKeyAppId = record.appId;
+    next();
+    return;
+  }
+
+  return requireAuth(req, res, next);
+}
+
 export function requireDeveloperRole(
   req: AuthenticatedRequest,
   res: Response,

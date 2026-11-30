@@ -180,3 +180,55 @@ export interface HostingConfigInfo {
   baseUrl: string;
   renderBaseUrl: string;
 }
+
+export interface MapLocationItem {
+  locationId: string;
+  appId: string;
+  clientId: string;
+  ownerUid?: string;
+  externalId: string;
+  title: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  description: string;
+  imageUrl: string;
+  source: 'localStorage_migrated' | 'direct_api' | 'console' | 'external_sync';
+  localStorageKey?: string;
+  tags: string[];
+  payload: Record<string, unknown>;
+  status: 'published' | 'draft';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MapSyncResult {
+  mode: 'migrated_local_storage_then_direct' | 'direct_storage_started';
+  appId: string;
+  clientId: string;
+  appName: string;
+  localStorageFound: boolean;
+  migratedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  directModeReady: boolean;
+  syncedLocations: MapLocationItem[];
+  locations: MapLocationItem[];
+}
+
+export interface PublicMapResponse {
+  application: {
+    name: string;
+    clientId: string;
+    websiteUrl: string;
+  } | null;
+  locations: MapLocationItem[];
+  total: number;
+  bounds: {
+    minLat: number;
+    maxLat: number;
+    minLng: number;
+    maxLng: number;
+  } | null;
+}

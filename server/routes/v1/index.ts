@@ -39,6 +39,16 @@ import {
   uploadProductImageToImgbb,
 } from '../../controllers/productController.ts';
 import {
+  createMapLocationHandler,
+  deleteMapLocationHandler,
+  getPublicMapGeoJsonHandler,
+  getPublicMapLocationByIdHandler,
+  listMapLocationsHandler,
+  listPublicMapLocationsHandler,
+  syncMapLocationsHandler,
+  updateMapLocationHandler,
+} from '../../controllers/mapController.ts';
+import {
   checkSlugAvailability,
   deletePublishedSiteHandler,
   listPublishedSites,
@@ -50,7 +60,12 @@ import {
   revokeUserSession,
   updateCurrentUser,
 } from '../../controllers/userController.ts';
-import { optionalApiKey, requireAuth, requireDeveloperRole } from '../../middleware/authMiddleware.ts';
+import {
+  optionalApiKey,
+  requireAuth,
+  requireAuthOrApiKey,
+  requireDeveloperRole,
+} from '../../middleware/authMiddleware.ts';
 import { rateLimitMiddleware } from '../../middleware/securityMiddleware.ts';
 import { validateBody } from '../../middleware/validateMiddleware.ts';
 import { dataStore } from '../../repositories/dataStore.ts';
@@ -202,6 +217,48 @@ const publishSiteSchema = z.object({
   clientId: z.string().max(128).optional().or(z.literal('')),
 });
 
+const mapLocationItemSchema = z
+  .object({
+    appId: z.string().max(128).optional(),
+    clientId: z.string().max(128).optional(),
+    externalId: z.string().max(140).optional(),
+    id: z.union([z.string().max(140), z.number()]).optional(),
+    title: z.string().max(140).optional(),
+    name: z.string().max(140).optional(),
+    label: z.string().max(140).optional(),
+    category: z.string().max(80).optional(),
+    type: z.string().max(80).optional(),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    lon: z.coerce.number().min(-180).max(180).optional(),
+    address: z.string().max(300).optional(),
+    description: z.string().max(2000).optional(),
+    notes: z.string().max(2000).optional(),
+    imageUrl: z.string().max(1000).optional().or(z.literal('')),
+    photo: z.string().max(1000).optional().or(z.literal('')),
+    source: z
+      .enum(['localStorage_migrated', 'direct_api', 'console', 'external_sync'])
+      .optional(),
+    localStorageKey: z.string().max(120).optional(),
+    tags: z.array(z.string().max(40)).max(20).optional(),
+    payload: z.record(z.string(), z.unknown()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    status: z.enum(['published', 'draft']).optional(),
+  })
+  .passthrough();
+
+const updateMapLocationSchema = mapLocationItemSchema.omit({ appId: true, clientId: true }).partial();
+
+const syncMapLocationsSchema = z.object({
+  appId: z.string().max(128).optional(),
+  clientId: z.string().max(128).optional(),
+  localStorageFound: z.boolean(),
+  localStorageKey: z.string().max(120).optional(),
+  items: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
+});
+
 // Health & OpenAPI Spec
 router.get('/health', (_req, res) => {
   res.json({
@@ -313,5 +370,32 @@ router.get('/sites', requireAuth, listPublishedSites);
 router.get('/sites/check-slug', requireAuth, checkSlugAvailability);
 router.post('/sites', requireAuth, validateBody(publishSiteSchema), publishSiteHandler);
 router.delete('/sites/:id', requireAuth, deletePublishedSiteHandler);
+
+// OpenStreetMap Data Storage & localStorage-First Sync (Bearer Token OR Scoped x-api-key)
+router.get('/maps/locations', requireAuthOrApiKey, listMapLocationsHandler);
+router.post(
+  '/maps/locations',
+  requireAuthOrApiKey,
+  validateBody(mapLocationItemSchema),
+  createMapLocationHandler
+);
+router.post(
+  '/maps/locations/sync',
+  requireAuthOrApiKey,
+  validateBody(syncMapLocationsSchema),
+  syncMapLocationsHandler
+);
+router.patch(
+  '/maps/locations/:id',
+  requireAuthOrApiKey,
+  validateBody(updateMapLocationSchema),
+  updateMapLocationHandler
+);
+router.delete('/maps/locations/:id', requireAuthOrApiKey, deleteMapLocationHandler);
+
+// Public OpenStreetMap Read API & GeoJSON Feed (CORS-open, No Login Required)
+router.get('/public/maps/locations', listPublicMapLocationsHandler);
+router.get('/public/maps/geojson', getPublicMapGeoJsonHandler);
+router.get('/public/maps/locations/:id', getPublicMapLocationByIdHandler);
 
 export default router;

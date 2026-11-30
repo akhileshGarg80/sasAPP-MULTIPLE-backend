@@ -5,9 +5,12 @@ import type {
   DeveloperApplication,
   DeveloperProduct,
   HostingConfigInfo,
+  MapLocationItem,
+  MapSyncResult,
   OAuthClientMetadata,
   ProductImage,
   ProductSpec,
+  PublicMapResponse,
   PublishedSiteSummary,
   SessionRecord,
   UsageAnalytics,
@@ -312,4 +315,94 @@ export const platformApi = {
     apiRequest<{ ok: boolean }>(`/api/v1/sites/${encodeURIComponent(siteId)}`, {
       method: 'DELETE',
     }),
+
+  listMapLocations: (params?: { appId?: string; clientId?: string; source?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.appId) sp.set('appId', params.appId);
+    if (params?.clientId) sp.set('clientId', params.clientId);
+    if (params?.source) sp.set('source', params.source);
+    const qs = sp.toString();
+    return apiRequest<{
+      locations: MapLocationItem[];
+      total: number;
+      stats: { migratedFromLocalStorage: number; directApi: number; published: number };
+    }>(qs ? `/api/v1/maps/locations?${qs}` : '/api/v1/maps/locations');
+  },
+
+  createMapLocation: (payload: {
+    appId?: string;
+    clientId?: string;
+    externalId?: string;
+    title: string;
+    category?: string;
+    latitude: number;
+    longitude: number;
+    address?: string;
+    description?: string;
+    imageUrl?: string;
+    source?: 'localStorage_migrated' | 'direct_api' | 'console' | 'external_sync';
+    localStorageKey?: string;
+    tags?: string[];
+    payload?: Record<string, unknown>;
+    status?: 'published' | 'draft';
+  }) =>
+    apiRequest<{ created: boolean; location: MapLocationItem }>('/api/v1/maps/locations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  syncMapLocations: (payload: {
+    appId?: string;
+    clientId?: string;
+    localStorageFound: boolean;
+    localStorageKey?: string;
+    items?: Array<Record<string, unknown>>;
+  }) =>
+    apiRequest<MapSyncResult>('/api/v1/maps/locations/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateMapLocation: (
+    locationId: string,
+    payload: Partial<{
+      title: string;
+      category: string;
+      latitude: number;
+      longitude: number;
+      address: string;
+      description: string;
+      imageUrl: string;
+      tags: string[];
+      payload: Record<string, unknown>;
+      status: 'published' | 'draft';
+    }>
+  ) =>
+    apiRequest<{ location: MapLocationItem }>(
+      `/api/v1/maps/locations/${encodeURIComponent(locationId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteMapLocation: (locationId: string) =>
+    apiRequest<{ ok: boolean; location: MapLocationItem }>(
+      `/api/v1/maps/locations/${encodeURIComponent(locationId)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
+  getPublicMapLocations: (clientId?: string, category?: string, q?: string) => {
+    const sp = new URLSearchParams();
+    if (clientId) sp.set('clientId', clientId);
+    if (category) sp.set('category', category);
+    if (q) sp.set('q', q);
+    const qs = sp.toString();
+    return apiRequest<PublicMapResponse>(
+      qs ? `/api/v1/public/maps/locations?${qs}` : '/api/v1/public/maps/locations',
+      { requireAuthToken: false }
+    );
+  },
 };

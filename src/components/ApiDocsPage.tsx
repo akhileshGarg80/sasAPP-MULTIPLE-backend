@@ -9,6 +9,8 @@ interface ApiDocsPageProps {
 }
 
 type SdkLang =
+  | 'osm-sync'
+  | 'osm-public'
   | 'public-store'
   | 'seller-product'
   | 'publish-html'
@@ -19,6 +21,7 @@ type SdkLang =
 
 type EndpointCategory =
   | 'All'
+  | 'OpenStreetMap & Geo API'
   | 'Public Storefront'
   | 'Seller & Multi-Gmail'
   | 'ImgBB Gallery'
@@ -41,6 +44,7 @@ const PUBLIC_RENDER_URL = 'https://sasapp-multiple-backend.onrender.com';
 
 const ENDPOINT_CATEGORIES: EndpointCategory[] = [
   'All',
+  'OpenStreetMap & Geo API',
   'Public Storefront',
   'Seller & Multi-Gmail',
   'ImgBB Gallery',
@@ -50,6 +54,103 @@ const ENDPOINT_CATEGORIES: EndpointCategory[] = [
 ];
 
 const CURATED_ENDPOINTS: DocumentedEndpoint[] = [
+  {
+    id: 'osm-sync',
+    category: 'OpenStreetMap & Geo API',
+    method: 'POST',
+    path: '/api/v1/maps/locations/sync',
+    authRule: 'Bearer Token OR Scoped x-api-key (vg_live_...)',
+    summary:
+      'Conditional Sync: If localStorageFound=true, migrates & deduplicates existing browser localStorage pins first, then enables direct mode. If false, activates direct backend mode immediately.',
+    sampleBody: JSON.stringify(
+      {
+        clientId: '{{CLIENT_ID}}',
+        localStorageFound: true,
+        localStorageKey: 'osm_places',
+        items: [
+          {
+            externalId: 'place_01',
+            title: 'Connaught Place Hub',
+            category: 'Warehouse',
+            latitude: 28.6315,
+            longitude: 77.2167,
+            address: 'New Delhi, India',
+            openHours: '09:00 - 21:00',
+            customTag: 'priority',
+          },
+        ],
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: 'osm-create',
+    category: 'OpenStreetMap & Geo API',
+    method: 'POST',
+    path: '/api/v1/maps/locations',
+    authRule: 'Bearer Token OR Scoped x-api-key (vg_live_...)',
+    summary:
+      'Save a new OpenStreetMap location directly to backend with optional arbitrary JSON fields (stored cleanly in payload).',
+    sampleBody: JSON.stringify(
+      {
+        clientId: '{{CLIENT_ID}}',
+        title: 'India Gate Delivery Zone',
+        category: 'Pickup',
+        latitude: 28.6129,
+        longitude: 77.2295,
+        address: 'Rajpath, New Delhi',
+        status: 'published',
+        payload: { capacity: 250, contact: '+91-98100-00001' },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: 'osm-list',
+    category: 'OpenStreetMap & Geo API',
+    method: 'GET',
+    path: '/api/v1/maps/locations',
+    queryExample: '?clientId={{CLIENT_ID}}',
+    authRule: 'Bearer Token OR Scoped x-api-key (vg_live_...)',
+    summary: 'List all saved map pins (both migrated from localStorage and direct API writes) plus sync breakdown counts.',
+  },
+  {
+    id: 'osm-patch',
+    category: 'OpenStreetMap & Geo API',
+    method: 'PATCH',
+    path: '/api/v1/maps/locations/YOUR_LOCATION_ID',
+    authRule: 'Bearer Token OR Scoped x-api-key (vg_live_...)',
+    summary: 'Update coordinates, category, visibility status, or custom JSON payload fields for any stored location.',
+    sampleBody: JSON.stringify({ status: 'published', payload: { openNow: true } }, null, 2),
+  },
+  {
+    id: 'osm-delete',
+    category: 'OpenStreetMap & Geo API',
+    method: 'DELETE',
+    path: '/api/v1/maps/locations/YOUR_LOCATION_ID',
+    authRule: 'Bearer Token OR Scoped x-api-key (vg_live_...)',
+    summary: 'Delete an OpenStreetMap location from the backend store.',
+  },
+  {
+    id: 'osm-public',
+    category: 'OpenStreetMap & Geo API',
+    method: 'GET',
+    path: '/api/v1/public/maps/locations',
+    queryExample: '?clientId={{CLIENT_ID}}',
+    authRule: 'No login required (CORS enabled)',
+    summary: 'Public API returning all published OpenStreetMap locations, custom payloads, and map bounds for any visitor website.',
+  },
+  {
+    id: 'osm-geojson',
+    category: 'OpenStreetMap & Geo API',
+    method: 'GET',
+    path: '/api/v1/public/maps/geojson',
+    queryExample: '?clientId={{CLIENT_ID}}',
+    authRule: 'No login required (CORS enabled)',
+    summary: 'RFC 7946 GeoJSON FeatureCollection feed ready to pass directly into Leaflet L.geoJSON() or MapLibre.',
+  },
   {
     id: 'pub-list',
     category: 'Public Storefront',
@@ -324,7 +425,10 @@ export const ApiDocsPage: React.FC<ApiDocsPageProps> = ({ user }) => {
     const fullUrl = resolveEndpointUrl(ep);
     const body = resolveSampleBody(ep.sampleBody);
     const lines = [`curl -X ${ep.method} "${fullUrl}"`];
-    if (ep.authRule.includes('Bearer')) {
+    if (ep.authRule.includes('x-api-key')) {
+      lines.push('  # Authenticate with EITHER Authorization: Bearer <token> OR x-api-key:');
+      lines.push('  -H "x-api-key: YOUR_VG_LIVE_API_KEY"');
+    } else if (ep.authRule.includes('Bearer')) {
       lines.push('  -H "Authorization: Bearer YOUR_ACCESS_OR_FIREBASE_TOKEN"');
     }
     if (body) {
@@ -338,15 +442,82 @@ export const ApiDocsPage: React.FC<ApiDocsPageProps> = ({ user }) => {
     const fullUrl = resolveEndpointUrl(ep);
     const body = resolveSampleBody(ep.sampleBody);
     const needsAuth = ep.authRule.includes('Bearer');
+    const acceptsKey = ep.authRule.includes('x-api-key');
     if (ep.method === 'GET' && !needsAuth) {
       return `const res = await fetch('${fullUrl}');\nconst data = await res.json();\nconsole.log(data);`;
     }
-    return `const res = await fetch('${fullUrl}', {\n  method: '${ep.method}',\n  headers: {\n    'Content-Type': 'application/json',${
-      needsAuth ? "\n    'Authorization': 'Bearer ' + ACCESS_TOKEN," : ''
-    }\n  },${body ? `\n  body: JSON.stringify(${body}),` : ''}\n});\nconst data = await res.json();\nconsole.log(data);`;
+    const authHeader = acceptsKey
+      ? "\n    'x-api-key': API_KEY, // OR 'Authorization': 'Bearer ' + ACCESS_TOKEN,"
+      : needsAuth
+        ? "\n    'Authorization': 'Bearer ' + ACCESS_TOKEN,"
+        : '';
+    return `const res = await fetch('${fullUrl}', {\n  method: '${ep.method}',\n  headers: {\n    'Content-Type': 'application/json',${authHeader}\n  },${body ? `\n  body: JSON.stringify(${body}),` : ''}\n});\nconst data = await res.json();\nconsole.log(data);`;
   };
 
   const codeExamples: Record<SdkLang, string> = {
+    'osm-sync': `// Universal Conditional OpenStreetMap Sync (Drop into ANY website/project)
+// Rule: If localStorage already has map data -> import it to backend first, then save directly!
+// If localStorage is empty -> start saving directly right away.
+const API_BASE = '${cleanBase}';
+const CLIENT_ID = '${activeClientId}';
+const API_KEY = 'YOUR_SCOPED_X_API_KEY'; // or pass Bearer OAuth token
+const LS_KEY = 'osm_places';
+
+export async function initOsmStorageSync() {
+  const raw = localStorage.getItem(LS_KEY);
+  let items = [];
+  try {
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) items = parsed;
+  } catch {}
+
+  const res = await fetch(\`\${API_BASE}/api/v1/maps/locations/sync\`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY },
+    body: JSON.stringify({
+      clientId: CLIENT_ID,
+      localStorageFound: items.length > 0,
+      localStorageKey: LS_KEY,
+      items,
+    }),
+  });
+  const data = await res.json();
+  if (data.mode === 'migrated_local_storage_then_direct') {
+    localStorage.removeItem(LS_KEY); // Imported to backend, now use direct mode!
+  }
+  return data;
+}
+
+export async function saveLocationDirectly(pin) {
+  const res = await fetch(\`\${API_BASE}/api/v1/maps/locations\`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY },
+    body: JSON.stringify({ clientId: CLIENT_ID, ...pin }),
+  });
+  return res.json();
+}`,
+
+    'osm-public': `// Public OpenStreetMap Viewer (No Login Required · Any External Website)
+const API_BASE = '${cleanBase}';
+const CLIENT_ID = '${activeClientId}';
+
+const map = L.map('map').setView([20.5937, 78.9629], 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// Fetch either JSON list or GeoJSON FeatureCollection
+const res = await fetch(\`\${API_BASE}/api/v1/public/maps/geojson?clientId=\${encodeURIComponent(CLIENT_ID)}\`);
+const geojson = await res.json();
+L.geoJSON(geojson, {
+  onEachFeature: (feature, layer) => {
+    const el = document.createElement('div');
+    el.textContent = feature.properties.title + ' — ' + JSON.stringify(feature.properties.payload || {});
+    layer.bindPopup(el);
+  }
+}).addTo(map);`,
+
     'public-store': `// Fetch Public Products & Multi-Image Gallery from any Website (No Login Required)
 const API_BASE = '${cleanBase}';
 const CLIENT_ID = '${activeClientId}';
@@ -889,6 +1060,8 @@ export async function requireVanguardAuth(req, res, next) {
           <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {(
               [
+                { id: 'osm-sync', label: 'OSM localStorage Sync' },
+                { id: 'osm-public', label: 'Public OSM GeoJSON' },
                 { id: 'public-store', label: 'Public Storefront' },
                 { id: 'seller-product', label: 'Seller + ImgBB' },
                 { id: 'publish-html', label: 'Publish HTML API' },

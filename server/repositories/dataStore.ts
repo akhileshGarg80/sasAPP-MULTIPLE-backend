@@ -9,6 +9,7 @@ import {
   ApiUsageMetricModel,
   ApplicationModel,
   AuditLogModel,
+  MapLocationModel,
   OAuthCodeModel,
   ProductModel,
   PublishedSiteModel,
@@ -187,6 +188,28 @@ export interface PublishedSiteRecord {
   updatedAt: string;
 }
 
+export interface MapLocationRecord {
+  locationId: string;
+  appId: string;
+  clientId: string;
+  ownerUid: string;
+  externalId: string;
+  title: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  description: string;
+  imageUrl: string;
+  source: 'localStorage_migrated' | 'direct_api' | 'console' | 'external_sync';
+  localStorageKey: string;
+  tags: string[];
+  payload: Record<string, unknown>;
+  status: 'published' | 'draft';
+  createdAt: string;
+  updatedAt: string;
+}
+
 class PlatformDataStore {
   private useMongo = false;
   private users = new Map<string, UserProfileRecord>();
@@ -199,6 +222,7 @@ class PlatformDataStore {
   private usageMetrics: ApiUsageMetricRecord[] = [];
   private products = new Map<string, ProductRecord>();
   private publishedSites = new Map<string, PublishedSiteRecord>();
+  private mapLocations = new Map<string, MapLocationRecord>();
 
   private snapshotPath = path.join(os.tmpdir(), 'vanguard-auth-store.json');
 
@@ -214,6 +238,7 @@ class PlatformDataStore {
         auditLogs?: AuditLogRecord[];
         products?: ProductRecord[];
         publishedSites?: PublishedSiteRecord[];
+        mapLocations?: MapLocationRecord[];
       };
       raw.users?.forEach((u) => this.users.set(u.uid, u));
       raw.applications?.forEach((a) => this.applications.set(a.appId, a));
@@ -221,6 +246,7 @@ class PlatformDataStore {
       raw.sessions?.forEach((s) => this.sessions.set(s.sessionId, s));
       raw.products?.forEach((p) => this.products.set(p.productId, p));
       raw.publishedSites?.forEach((site) => this.publishedSites.set(site.siteId, site));
+      raw.mapLocations?.forEach((loc) => this.mapLocations.set(loc.locationId, loc));
       if (Array.isArray(raw.auditLogs)) this.auditLogs = raw.auditLogs.slice(0, 500);
     } catch {
       // Ignore corrupt snapshot
@@ -237,6 +263,7 @@ class PlatformDataStore {
         sessions: Array.from(this.sessions.values()),
         products: Array.from(this.products.values()),
         publishedSites: Array.from(this.publishedSites.values()),
+        mapLocations: Array.from(this.mapLocations.values()),
         auditLogs: this.auditLogs.slice(0, 200),
       };
       fs.writeFileSync(this.snapshotPath, JSON.stringify(payload), 'utf8');
@@ -888,6 +915,95 @@ class PlatformDataStore {
     return true;
   }
 
+  // ---- OpenStreetMap Locations ----
+  async saveMapLocation(loc: MapLocationRecord): Promise<MapLocationRecord> {
+    if (this.useMongo) {
+      const doc = await MapLocationModel.findOneAndUpdate(
+        { locationId: loc.locationId },
+        { $set: loc },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeMapLocation(doc);
+    }
+    this.mapLocations.set(loc.locationId, loc);
+    this.saveLocalSnapshot();
+    return loc;
+  }
+
+  async findMapLocationById(locationId: string): Promise<MapLocationRecord | null> {
+    if (this.useMongo) {
+      const doc = await MapLocationModel.findOne({ locationId }).lean();
+      return doc ? this.normalizeMapLocation(doc) : null;
+    }
+    return this.mapLocations.get(locationId) || null;
+  }
+
+  async findMapLocationByExternalId(
+    appId: string,
+    externalId: string
+  ): Promise<MapLocationRecord | null> {
+    const cleanExt = externalId.trim();
+    if (!cleanExt) return null;
+    if (this.useMongo) {
+      const doc = await MapLocationModel.findOne({ appId, externalId: cleanExt }).lean();
+      return doc ? this.normalizeMapLocation(doc) : null;
+    }
+    for (const loc of this.mapLocations.values()) {
+      if (loc.appId === appId && loc.externalId === cleanExt) return loc;
+    }
+    return null;
+  }
+
+  async listMapLocationsByAppIds(appIds: string[]): Promise<MapLocationRecord[]> {
+    if (appIds.length === 0) return [];
+    if (this.useMongo) {
+      const docs = await MapLocationModel.find({ appId: { $in: appIds } })
+        .sort({ createdAt: -1 })
+        .lean();
+      return docs.map((d) => this.normalizeMapLocation(d));
+    }
+    const idSet = new Set(appIds);
+    return Array.from(this.mapLocations.values())
+      .filter((l) => idSet.has(l.appId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listMapLocationsByOwner(ownerUid: string, appId?: string): Promise<MapLocationRecord[]> {
+    if (this.useMongo) {
+      const query: Record<string, unknown> = { ownerUid };
+      if (appId) query.appId = appId;
+      const docs = await MapLocationModel.find(query).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeMapLocation(d));
+    }
+    return Array.from(this.mapLocations.values())
+      .filter((l) => l.ownerUid === ownerUid && (!appId || l.appId === appId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listPublishedMapLocations(clientId?: string): Promise<MapLocationRecord[]> {
+    if (this.useMongo) {
+      const query: Record<string, unknown> = { status: 'published' };
+      if (clientId) query.clientId = clientId;
+      const docs = await MapLocationModel.find(query).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeMapLocation(d));
+    }
+    return Array.from(this.mapLocations.values())
+      .filter((l) => l.status === 'published' && (!clientId || l.clientId === clientId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async deleteMapLocation(locationId: string): Promise<boolean> {
+    if (this.useMongo) {
+      const res = await MapLocationModel.deleteOne({ locationId });
+      return res.deletedCount > 0;
+    }
+    const existing = this.mapLocations.get(locationId);
+    if (!existing) return false;
+    this.mapLocations.delete(locationId);
+    this.saveLocalSnapshot();
+    return true;
+  }
+
   // ---- Normalizers ----
   private normalizeUser(doc: any): UserProfileRecord {
     return {
@@ -1020,6 +1136,36 @@ class PlatformDataStore {
       supabasePublicUrl: String(doc.supabasePublicUrl || ''),
       viewsCount: Number(doc.viewsCount || 0),
       status: (doc.status === 'disabled' ? 'disabled' : 'live') as 'live' | 'disabled',
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizeMapLocation(doc: any): MapLocationRecord {
+    const validSources = ['localStorage_migrated', 'direct_api', 'console', 'external_sync'];
+    return {
+      locationId: String(doc.locationId),
+      appId: String(doc.appId),
+      clientId: String(doc.clientId),
+      ownerUid: String(doc.ownerUid),
+      externalId: String(doc.externalId || ''),
+      title: String(doc.title || 'Pinned Location'),
+      category: String(doc.category || 'General'),
+      latitude: Number(doc.latitude),
+      longitude: Number(doc.longitude),
+      address: String(doc.address || ''),
+      description: String(doc.description || ''),
+      imageUrl: String(doc.imageUrl || ''),
+      source: (validSources.includes(doc.source)
+        ? doc.source
+        : 'direct_api') as MapLocationRecord['source'],
+      localStorageKey: String(doc.localStorageKey || ''),
+      tags: Array.isArray(doc.tags) ? doc.tags.map(String).filter(Boolean) : [],
+      payload:
+        doc.payload && typeof doc.payload === 'object' && !Array.isArray(doc.payload)
+          ? (doc.payload as Record<string, unknown>)
+          : {},
+      status: (doc.status === 'draft' ? 'draft' : 'published') as 'published' | 'draft',
       createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
       updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
     };

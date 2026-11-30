@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutDashboard,
   Lock,
+  MapPin,
   Menu,
   Package,
   Terminal,
@@ -27,7 +28,7 @@ export type NavTab =
   | 'auth'
   | 'account';
 
-export type ConsoleSection = 'applications' | 'products' | 'sites' | 'api-keys' | 'analytics';
+export type ConsoleSection = 'applications' | 'products' | 'maps' | 'sites' | 'api-keys' | 'analytics';
 
 interface WorkspaceShellNavProps {
   activeTab: NavTab;
@@ -53,6 +54,7 @@ const BREADCRUMB_LABELS: Record<NavTab, string> = {
 const CONSOLE_SECTION_LABELS: Record<ConsoleSection, string> = {
   applications: 'Applications & Client IDs',
   products: 'Products, ImgBB & 2 HTML Sites',
+  maps: 'OpenStreetMap & Geo API',
   sites: 'Published Sites & Subdomains',
   'api-keys': 'Scoped API Keys',
   analytics: 'Usage & Audit Logs',
@@ -135,6 +137,14 @@ export const WorkspaceSidebar: React.FC<WorkspaceShellNavProps> = ({
           >
             <Package className="w-4 h-4 shrink-0" />
             <span className="whitespace-nowrap truncate">Products &amp; 2 HTML Sites</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelect('console', 'maps')}
+            className={navItemClass(activeTab === 'console' && consoleSection === 'maps')}
+          >
+            <MapPin className="w-4 h-4 shrink-0" />
+            <span className="whitespace-nowrap truncate">OpenStreetMap &amp; Geo API</span>
           </button>
           <button
             type="button"
