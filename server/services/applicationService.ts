@@ -18,6 +18,8 @@ export function sanitizeApplicationForClient(app: ApplicationRecord) {
     name: app.name,
     description: app.description,
     websiteUrl: app.websiteUrl,
+    managerPortalUrl: app.managerPortalUrl || '',
+    allowedManagerEmails: Array.isArray(app.allowedManagerEmails) ? app.allowedManagerEmails : [],
     clientId: app.clientId,
     clientSecretPrefix: app.clientSecretPrefix,
     redirectUris: app.redirectUris,
@@ -33,8 +35,23 @@ export function sanitizeApplicationForClient(app: ApplicationRecord) {
   };
 }
 
+function normalizeManagerEmails(emails: string[] = []): string[] {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const set = new Set<string>();
+  for (const raw of emails) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (!clean) continue;
+    if (!emailRegex.test(clean) || clean.length > 254) {
+      throw Object.assign(new Error(`Invalid manager email address: ${clean}`), { statusCode: 400 });
+    }
+    set.add(clean);
+  }
+  return Array.from(set).slice(0, 50);
+}
+
 function deriveCorsOrigins(
   websiteUrl: string,
+  managerPortalUrl: string,
   redirectUris: string[],
   explicitCors: string[] = []
 ): string[] {
@@ -50,6 +67,7 @@ function deriveCorsOrigins(
     }
   };
   addOrigin(websiteUrl);
+  addOrigin(managerPortalUrl);
   redirectUris.forEach(addOrigin);
   explicitCors.forEach(addOrigin);
   return Array.from(origins);
@@ -60,6 +78,8 @@ export async function createDeveloperApplication(input: {
   name: string;
   description?: string;
   websiteUrl?: string;
+  managerPortalUrl?: string;
+  allowedManagerEmails?: string[];
   redirectUris?: string[];
   allowAnyRedirectUri?: boolean;
   corsOrigins?: string[];
@@ -69,12 +89,18 @@ export async function createDeveloperApplication(input: {
   if (cleanWebsiteUrl && !isValidHttpUrl(cleanWebsiteUrl)) {
     throw Object.assign(new Error('websiteUrl must be a valid http or https URL.'), { statusCode: 400 });
   }
+  const cleanManagerPortalUrl = (input.managerPortalUrl || '').trim();
+  if (cleanManagerPortalUrl && !isValidHttpUrl(cleanManagerPortalUrl)) {
+    throw Object.assign(new Error('managerPortalUrl must be a valid http or https URL.'), { statusCode: 400 });
+  }
   const cleanRedirectUris = (input.redirectUris || []).map((u) => u.trim()).filter(Boolean);
   for (const uri of cleanRedirectUris) {
     if (!isValidHttpUrl(uri)) {
       throw Object.assign(new Error(`Invalid redirect URI: ${uri}`), { statusCode: 400 });
     }
   }
+
+  const allowedManagerEmails = normalizeManagerEmails(input.allowedManagerEmails);
 
   const allowAnyRedirectUri =
     input.allowAnyRedirectUri !== undefined
@@ -86,7 +112,12 @@ export async function createDeveloperApplication(input: {
   const rawSecret = `cs_live_${crypto.randomBytes(24).toString('base64url')}`;
   const now = new Date().toISOString();
 
-  const corsOrigins = deriveCorsOrigins(cleanWebsiteUrl, cleanRedirectUris, input.corsOrigins);
+  const corsOrigins = deriveCorsOrigins(
+    cleanWebsiteUrl,
+    cleanManagerPortalUrl,
+    cleanRedirectUris,
+    input.corsOrigins
+  );
 
   const app: ApplicationRecord = {
     appId,
@@ -94,6 +125,8 @@ export async function createDeveloperApplication(input: {
     name: input.name.trim(),
     description: (input.description || '').trim(),
     websiteUrl: cleanWebsiteUrl,
+    managerPortalUrl: cleanManagerPortalUrl,
+    allowedManagerEmails,
     clientId,
     clientSecretHash: hashSecret(rawSecret),
     clientSecretPrefix: rawSecret.slice(0, 14) + '...',
@@ -123,6 +156,8 @@ export async function updateDeveloperApplication(
     name?: string;
     description?: string;
     websiteUrl?: string;
+    managerPortalUrl?: string;
+    allowedManagerEmails?: string[];
     redirectUris?: string[];
     allowAnyRedirectUri?: boolean;
     corsOrigins?: string[];
@@ -141,6 +176,9 @@ export async function updateDeveloperApplication(
   if (updates.websiteUrl && !isValidHttpUrl(updates.websiteUrl)) {
     throw Object.assign(new Error('Invalid websiteUrl.'), { statusCode: 400 });
   }
+  if (updates.managerPortalUrl && !isValidHttpUrl(updates.managerPortalUrl)) {
+    throw Object.assign(new Error('Invalid managerPortalUrl.'), { statusCode: 400 });
+  }
   if (updates.redirectUris) {
     for (const uri of updates.redirectUris) {
       if (!isValidHttpUrl(uri)) {
@@ -157,15 +195,28 @@ export async function updateDeveloperApplication(
   }
 
   const nextWebsiteUrl = updates.websiteUrl !== undefined ? updates.websiteUrl.trim() : app.websiteUrl;
-  const nextRedirectUris = updates.redirectUris || app.redirectUris;
+  const nextManagerPortalUrl =
+    updates.managerPortalUrl !== undefined ? updates.managerPortalUrl.trim() : app.managerPortalUrl || '';
+  const nextManagerEmails =
+    updates.allowedManagerEmails !== undefined
+      ? normalizeManagerEmails(updates.allowedManagerEmails)
+      : app.allowedManagerEmails || [];
+
   const nextAllowAny =
     updates.allowAnyRedirectUri !== undefined
       ? updates.allowAnyRedirectUri
       : updates.redirectUris && updates.redirectUris.length > 0
         ? false
         : Boolean(app.allowAnyRedirectUri);
+
+  let nextRedirectUris = updates.redirectUris || app.redirectUris;
+  if (!nextAllowAny && nextManagerPortalUrl && !nextRedirectUris.includes(nextManagerPortalUrl)) {
+    nextRedirectUris = [...nextRedirectUris, nextManagerPortalUrl];
+  }
+
   const nextCorsOrigins = deriveCorsOrigins(
     nextWebsiteUrl,
+    nextManagerPortalUrl,
     nextRedirectUris,
     updates.corsOrigins !== undefined ? updates.corsOrigins : app.corsOrigins
   );
@@ -175,6 +226,8 @@ export async function updateDeveloperApplication(
     name: updates.name?.trim() || app.name,
     description: updates.description !== undefined ? updates.description.trim() : app.description,
     websiteUrl: nextWebsiteUrl,
+    managerPortalUrl: nextManagerPortalUrl,
+    allowedManagerEmails: nextManagerEmails,
     redirectUris: nextRedirectUris,
     allowAnyRedirectUri: nextAllowAny,
     corsOrigins: nextCorsOrigins,

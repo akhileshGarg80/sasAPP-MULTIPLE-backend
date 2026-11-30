@@ -46,9 +46,11 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const [redirectUriTouched, setRedirectUriTouched] = useState(false);
   const [appDesc, setAppDesc] = useState('');
 
-  // Edit App URLs & CORS form
+  // Edit App URLs, Seller Admin Portal & CORS form
   const [editingAppId, setEditingAppId] = useState<string | null>(null);
   const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
+  const [editManagerPortalUrl, setEditManagerPortalUrl] = useState('');
+  const [editAllowedManagerEmails, setEditAllowedManagerEmails] = useState('');
   const [editRedirectUris, setEditRedirectUris] = useState('');
   const [editCorsOrigins, setEditCorsOrigins] = useState('');
   const [quickUrlByApp, setQuickUrlByApp] = useState<Record<string, string>>({});
@@ -180,6 +182,8 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   const startEditingApp = (app: DeveloperApplication) => {
     setEditingAppId(app.appId);
     setEditWebsiteUrl(app.websiteUrl);
+    setEditManagerPortalUrl(app.managerPortalUrl || '');
+    setEditAllowedManagerEmails((app.allowedManagerEmails || []).join(', '));
     setEditRedirectUris(app.redirectUris.join(', '));
     setEditCorsOrigins(app.corsOrigins.join(', '));
   };
@@ -190,6 +194,11 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     try {
       await platformApi.updateApplication(appId, {
         websiteUrl: editWebsiteUrl.trim(),
+        managerPortalUrl: editManagerPortalUrl.trim(),
+        allowedManagerEmails: editAllowedManagerEmails
+          .split(/[\s,;]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
         redirectUris: editRedirectUris
           .split(',')
           .map((s) => s.trim())
@@ -674,7 +683,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-4 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 border-t border-slate-100 pt-4 text-xs">
                     <div>
                       <div className="text-slate-500 mb-1">Client ID</div>
                       <div className="flex items-center gap-2 font-mono text-slate-900">
@@ -706,6 +715,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                           : app.redirectUris.length > 0
                             ? app.redirectUris.join(', ')
                             : 'No URLs registered'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 mb-1">Seller Admin &amp; Authorized Gmails</div>
+                      <div
+                        className="font-mono text-slate-700 truncate"
+                        title={(app.allowedManagerEmails || []).join(', ') || 'Owner only'}
+                      >
+                        {(app.allowedManagerEmails || []).length > 0
+                          ? `${app.allowedManagerEmails!.length} Gmail(s): ${app.allowedManagerEmails!.join(', ')}`
+                          : 'Owner only (add Gmails in Products tab)'}
                       </div>
                     </div>
                   </div>
@@ -747,18 +767,42 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                       className="border-t border-slate-200 pt-4 space-y-3"
                     >
                       <div className="text-xs font-semibold text-slate-900">
-                        Connect External Frontend URL &amp; Callback URIs
+                        Connect Storefront URL, Seller Admin Portal URL &amp; Authorized Gmails
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs text-slate-600 mb-1">
-                            Frontend Website URL
+                            Public Storefront Website URL
                           </label>
                           <input
                             type="url"
                             value={editWebsiteUrl}
                             onChange={(e) => setEditWebsiteUrl(e.target.value)}
-                            placeholder="https://my-html-site.vercel.app"
+                            placeholder="https://my-public-shop.vercel.app"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-600 mb-1">
+                            Seller Admin Portal URL (Add/Edit Site)
+                          </label>
+                          <input
+                            type="url"
+                            value={editManagerPortalUrl}
+                            onChange={(e) => setEditManagerPortalUrl(e.target.value)}
+                            placeholder="https://my-seller-admin.vercel.app"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs text-slate-600 mb-1">
+                            Authorized Seller Gmail Accounts (comma-separated, only these Gmails + you can manage products)
+                          </label>
+                          <input
+                            type="text"
+                            value={editAllowedManagerEmails}
+                            onChange={(e) => setEditAllowedManagerEmails(e.target.value)}
+                            placeholder="seller1@gmail.com, seller2@gmail.com"
                             className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
                           />
                         </div>
@@ -774,16 +818,15 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
                             className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
                           />
                         </div>
-                        <div className="md:col-span-2">
+                        <div>
                           <label className="block text-xs text-slate-600 mb-1">
-                            Allowed Redirect / Callback URIs (comma-separated, exact URL of your HTML page)
+                            Allowed Redirect / Callback URIs (comma-separated)
                           </label>
                           <input
                             type="text"
-                            required
                             value={editRedirectUris}
                             onChange={(e) => setEditRedirectUris(e.target.value)}
-                            placeholder="https://my-html-site.netlify.app/demo.html, http://localhost:5500/demo.html"
+                            placeholder="https://my-seller-admin.vercel.app/"
                             className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
                           />
                         </div>
@@ -888,6 +931,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
           onRefresh={loadConsoleData}
           defaultApiServer={defaultDemoServer}
           publicRenderUrl={PUBLIC_RENDER_URL}
+          ownerEmail={user.email}
         />
       )}
 

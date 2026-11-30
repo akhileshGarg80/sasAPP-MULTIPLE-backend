@@ -21,6 +21,8 @@ export interface DeveloperApplication {
   name: string;
   description: string;
   websiteUrl: string;
+  managerPortalUrl?: string;
+  allowedManagerEmails?: string[];
   clientId: string;
   clientSecretPrefix: string;
   redirectUris: string[];

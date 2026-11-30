@@ -41,6 +41,8 @@ export interface ApplicationRecord {
   name: string;
   description: string;
   websiteUrl: string;
+  managerPortalUrl?: string;
+  allowedManagerEmails?: string[];
   clientId: string;
   clientSecretHash: string;
   clientSecretPrefix: string;
@@ -259,6 +261,8 @@ class PlatformDataStore {
       name: 'MyWebsite OAuth Demo',
       description: 'Reference external website demonstrating OAuth 2.0 Authorization Code + PKCE flow.',
       websiteUrl: env.appUrl,
+      managerPortalUrl: '',
+      allowedManagerEmails: [],
       clientId: 'app_mywebsite_sandbox',
       clientSecretHash: secretHash,
       clientSecretPrefix: 'cs_pub_',
@@ -378,11 +382,44 @@ class PlatformDataStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async listApplicationsManagedByUser(uid: string, email: string): Promise<ApplicationRecord[]> {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (this.useMongo) {
+      const orConditions: Array<Record<string, unknown>> = [{ ownerUid: uid }];
+      if (normalizedEmail) {
+        orConditions.push({ allowedManagerEmails: normalizedEmail });
+      }
+      const docs = await ApplicationModel.find({ $or: orConditions }).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeApplication(d));
+    }
+    return Array.from(this.applications.values())
+      .filter(
+        (a) =>
+          a.ownerUid === uid ||
+          (normalizedEmail &&
+            Array.isArray(a.allowedManagerEmails) &&
+            a.allowedManagerEmails.some((e) => e.toLowerCase() === normalizedEmail))
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
   async listAllCorsOrigins(): Promise<string[]> {
-    const collect = (apps: Array<{ websiteUrl?: string; redirectUris?: string[]; corsOrigins?: string[] }>) => {
+    const collect = (
+      apps: Array<{
+        websiteUrl?: string;
+        managerPortalUrl?: string;
+        redirectUris?: string[];
+        corsOrigins?: string[];
+      }>
+    ) => {
       const set = new Set<string>();
       for (const a of apps) {
-        for (const raw of [a.websiteUrl, ...(a.redirectUris || []), ...(a.corsOrigins || [])]) {
+        for (const raw of [
+          a.websiteUrl,
+          a.managerPortalUrl,
+          ...(a.redirectUris || []),
+          ...(a.corsOrigins || []),
+        ]) {
           if (!raw) continue;
           try {
             const u = new URL(raw);
@@ -396,7 +433,7 @@ class PlatformDataStore {
     };
     if (this.useMongo) {
       const docs = await ApplicationModel.find({ status: 'active' })
-        .select('websiteUrl redirectUris corsOrigins')
+        .select('websiteUrl managerPortalUrl redirectUris corsOrigins')
         .lean();
       return collect(docs);
     }
@@ -711,6 +748,18 @@ class PlatformDataStore {
     return this.products.get(productId) || null;
   }
 
+  async listProductsByAppIds(appIds: string[]): Promise<ProductRecord[]> {
+    if (appIds.length === 0) return [];
+    if (this.useMongo) {
+      const docs = await ProductModel.find({ appId: { $in: appIds } }).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeProduct(d));
+    }
+    const idSet = new Set(appIds);
+    return Array.from(this.products.values())
+      .filter((p) => idSet.has(p.appId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
   async listProductsByOwner(ownerUid: string, appId?: string): Promise<ProductRecord[]> {
     if (this.useMongo) {
       const query: Record<string, unknown> = { ownerUid };
@@ -735,13 +784,13 @@ class PlatformDataStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async deleteProduct(productId: string, ownerUid: string): Promise<boolean> {
+  async deleteProduct(productId: string): Promise<boolean> {
     if (this.useMongo) {
-      const res = await ProductModel.deleteOne({ productId, ownerUid });
+      const res = await ProductModel.deleteOne({ productId });
       return res.deletedCount > 0;
     }
     const existing = this.products.get(productId);
-    if (!existing || existing.ownerUid !== ownerUid) return false;
+    if (!existing) return false;
     this.products.delete(productId);
     this.saveLocalSnapshot();
     return true;
@@ -775,7 +824,11 @@ class PlatformDataStore {
       ownerUid: String(doc.ownerUid),
       name: String(doc.name),
       description: String(doc.description || ''),
-      websiteUrl: String(doc.websiteUrl),
+      websiteUrl: String(doc.websiteUrl || ''),
+      managerPortalUrl: String(doc.managerPortalUrl || ''),
+      allowedManagerEmails: Array.isArray(doc.allowedManagerEmails)
+        ? doc.allowedManagerEmails.map((e: unknown) => String(e).trim().toLowerCase()).filter(Boolean)
+        : [],
       clientId: String(doc.clientId),
       clientSecretHash: String(doc.clientSecretHash),
       clientSecretPrefix: String(doc.clientSecretPrefix),

@@ -1,17 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowUp,
+  Check,
   Code2,
   Copy,
   Download,
   ImagePlus,
+  MailPlus,
   Pencil,
   Plus,
+  ShieldCheck,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { platformApi } from '../lib/api.ts';
-import { buildProductStoreHtmlDemo } from '../lib/demoHtmlGenerator.ts';
+import {
+  buildProductManagerHtmlDemo,
+  buildPublicCatalogHtmlDemo,
+} from '../lib/demoHtmlGenerator.ts';
 import type {
   DeveloperApplication,
   DeveloperProduct,
@@ -25,6 +32,7 @@ interface ProductsManagerSectionProps {
   onRefresh: () => Promise<void>;
   defaultApiServer: string;
   publicRenderUrl: string;
+  ownerEmail?: string;
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -42,6 +50,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
   onRefresh,
   defaultApiServer,
   publicRenderUrl,
+  ownerEmail,
 }) => {
   const activeApps = apps.filter((a) => a.status === 'active');
   const ownActiveApps = activeApps.filter((a) => !a.isSystemSandbox);
@@ -69,12 +78,24 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Ready HTML & Public API generator state
+  // Ready 2-Site HTML & Gmail Access Control state
   const [showHtmlPanel, setShowHtmlPanel] = useState(false);
   const [htmlClientId, setHtmlClientId] = useState(selectableApps[0]?.clientId || '');
   const [htmlApiServer, setHtmlApiServer] = useState(defaultApiServer);
   const [storeTitle, setStoreTitle] = useState('My Product Showcase');
+  const [htmlTab, setHtmlTab] = useState<'public' | 'seller'>('public');
   const [copiedFlag, setCopiedFlag] = useState<string | null>(null);
+
+  const selectedHtmlApp =
+    apps.find((a) => a.clientId === htmlClientId) || selectableApps[0] || null;
+  const [editPublicUrl, setEditPublicUrl] = useState(selectedHtmlApp?.websiteUrl || '');
+  const [editManagerUrl, setEditManagerUrl] = useState(selectedHtmlApp?.managerPortalUrl || '');
+  const [allowedEmails, setAllowedEmails] = useState<string[]>(
+    selectedHtmlApp?.allowedManagerEmails || []
+  );
+  const [emailInput, setEmailInput] = useState('');
+  const [savingAccess, setSavingAccess] = useState(false);
+  const [accessSavedMsg, setAccessSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!appId && selectableApps.length > 0) {
@@ -84,6 +105,16 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
       setHtmlClientId(selectableApps[0].clientId);
     }
   }, [apps]);
+
+  useEffect(() => {
+    const matched = apps.find((a) => a.clientId === htmlClientId);
+    if (matched) {
+      setEditPublicUrl(matched.websiteUrl || '');
+      setEditManagerUrl(matched.managerPortalUrl || '');
+      setAllowedEmails(matched.allowedManagerEmails || []);
+      setAccessSavedMsg(null);
+    }
+  }, [htmlClientId, apps]);
 
   useEffect(() => {
     platformApi
@@ -96,6 +127,72 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
     await navigator.clipboard.writeText(text);
     setCopiedFlag(flag);
     setTimeout(() => setCopiedFlag(null), 1800);
+  };
+
+  const addEmailsFromInput = () => {
+    const tokens = emailInput
+      .split(/[\s,;]+/)
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const invalid = tokens.filter((t) => !emailRegex.test(t));
+    if (invalid.length > 0) {
+      setError(`Invalid email format: ${invalid.join(', ')}`);
+      return;
+    }
+
+    setError(null);
+    setAllowedEmails((prev) => Array.from(new Set([...prev, ...tokens])));
+    setEmailInput('');
+    setAccessSavedMsg(null);
+  };
+
+  const handleRemoveEmail = (targetEmail: string) => {
+    setAllowedEmails((prev) => prev.filter((item) => item !== targetEmail));
+    setAccessSavedMsg(null);
+  };
+
+  const handleSaveSiteAccess = async () => {
+    if (!selectedHtmlApp) return;
+    setError(null);
+    setAccessSavedMsg(null);
+
+    // Automatically include any email still typed in the input field before saving
+    let nextEmails = allowedEmails;
+    if (emailInput.trim()) {
+      const tokens = emailInput
+        .split(/[\s,;]+/)
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const invalid = tokens.filter((t) => !emailRegex.test(t));
+      if (invalid.length > 0) {
+        setError(`Invalid email format: ${invalid.join(', ')}`);
+        return;
+      }
+      nextEmails = Array.from(new Set([...allowedEmails, ...tokens]));
+      setAllowedEmails(nextEmails);
+      setEmailInput('');
+    }
+
+    setSavingAccess(true);
+    try {
+      await platformApi.updateApplication(selectedHtmlApp.appId, {
+        websiteUrl: editPublicUrl.trim(),
+        managerPortalUrl: editManagerUrl.trim(),
+        allowedManagerEmails: nextEmails,
+      });
+      await onRefresh();
+      setAccessSavedMsg(
+        'Saved! Both URLs and authorized Gmail accounts are active. Unauthorized users will receive 403 Forbidden.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save URLs and Gmail access.');
+    } finally {
+      setSavingAccess(false);
+    }
   };
 
   const resetForm = () => {
@@ -146,6 +243,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
         setUploadingStatus(`Uploading image ${i + 1} of ${files.length} to ImgBB...`);
         const base64 = await readFileAsDataUrl(file);
         const res = await platformApi.uploadToImgbb({
+          appId,
           imageBase64: base64,
           name: file.name.replace(/\.[^.]+$/, ''),
         });
@@ -256,20 +354,28 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
     }
   };
 
-  const generatedStoreHtml = htmlClientId
-    ? buildProductStoreHtmlDemo(htmlApiServer, htmlClientId, storeTitle)
+  const generatedPublicHtml = htmlClientId
+    ? buildPublicCatalogHtmlDemo(htmlApiServer, htmlClientId, storeTitle)
     : '';
+  const generatedSellerHtml = htmlClientId
+    ? buildProductManagerHtmlDemo(htmlApiServer, htmlClientId, storeTitle, editPublicUrl)
+    : '';
+  const activeHtmlCode = htmlTab === 'public' ? generatedPublicHtml : generatedSellerHtml;
   const publicProductsEndpoint = htmlClientId
     ? `${htmlApiServer.replace(/\/+$/, '')}/api/v1/public/products?clientId=${encodeURIComponent(htmlClientId)}`
     : '';
 
-  const handleDownloadStoreHtml = () => {
-    if (!generatedStoreHtml) return;
-    const blob = new Blob([generatedStoreHtml], { type: 'text/html;charset=utf-8' });
+  const handleDownloadHtml = (kind: 'public' | 'seller') => {
+    const content = kind === 'public' ? generatedPublicHtml : generatedSellerHtml;
+    if (!content) return;
+    const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vanguard-products-${htmlClientId}.html`;
+    a.download =
+      kind === 'public'
+        ? `vanguard-public-store-${htmlClientId}.html`
+        : `vanguard-seller-admin-${htmlClientId}.html`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -278,7 +384,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
     <section className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <p className="text-sm text-slate-600">
-          Upload multi-image product galleries to ImgBB, add full product details &amp; specs, fetch via public API, and export a ready-to-deploy HTML storefront.
+          Upload multi-image product galleries to ImgBB, add full product details &amp; specs, assign authorized Gmail accounts per app, and export 2 separate standalone HTML sites (Public Storefront + Seller Admin Portal).
         </p>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -287,7 +393,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
           >
             <Code2 className="w-3.5 h-3.5" />
-            <span>{showHtmlPanel ? 'Hide Store HTML' : 'Get Ready Product HTML'}</span>
+            <span>{showHtmlPanel ? 'Hide 2 HTML Sites' : 'Get 2 Ready HTML Sites & Gmail Access'}</span>
           </button>
           <button
             type="button"
@@ -318,111 +424,334 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
         </div>
       )}
 
-      {/* Ready Product Catalog HTML & API Export Panel */}
+      {/* Ready 2-Site HTML & Multi-Gmail Access Control Panel */}
       {showHtmlPanel && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg font-semibold text-slate-900">
-                Standalone Product Catalog &amp; Multi-Image Gallery HTML
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Deploy this single HTML file anywhere (Vercel, Netlify, localhost). Visitors browse products &amp; ImgBB galleries, while signed-in owners can add, edit, delete products, and upload multiple images to ImgBB right from that external site.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={!generatedStoreHtml}
-                onClick={() => copyText('store-html', generatedStoreHtml)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>{copiedFlag === 'store-html' ? 'Copied HTML' : 'Copy HTML'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={!generatedStoreHtml}
-                onClick={handleDownloadStoreHtml}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download .html</span>
-              </button>
-            </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-slate-900">
+              Separate Public Storefront &amp; Authorized Seller Admin Setup
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Split your catalog into two separate URLs: visitors see the Public Storefront HTML (view-only), while only the listed Gmail accounts can sign in to the Seller Admin HTML to add, edit, delete products, and upload ImgBB photos.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Target Application (Client ID)
-              </label>
-              <select
-                value={htmlClientId}
-                onChange={(e) => setHtmlClientId(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white"
-              >
-                {selectableApps.map((a) => (
-                  <option key={a.appId} value={a.clientId}>
-                    {a.name} ({a.clientId})
-                  </option>
-                ))}
-              </select>
+          {/* Step 1: Select App, Configure URLs & Multi-Gmail Access */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-blue-600" />
+                <span>Step 1 · Target App, Both Site URLs &amp; Authorized Seller Gmails</span>
+              </div>
+              {selectedHtmlApp?.isSystemSandbox && (
+                <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                  System Sandbox (Read-only config — create a Developer App for custom Gmails)
+                </span>
+              )}
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Storefront Title
-              </label>
-              <input
-                type="text"
-                value={storeTitle}
-                onChange={(e) => setStoreTitle(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Public API Server URL
-              </label>
-              <div className="flex items-center gap-2">
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Target Application (Client ID)
+                </label>
+                <select
+                  value={htmlClientId}
+                  onChange={(e) => setHtmlClientId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                >
+                  {selectableApps.map((a) => (
+                    <option key={a.appId} value={a.clientId}>
+                      {a.name} ({a.clientId})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Public Storefront URL (Visitors)
+                </label>
                 <input
                   type="url"
-                  value={htmlApiServer}
-                  onChange={(e) => setHtmlApiServer(e.target.value)}
-                  className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  value={editPublicUrl}
+                  disabled={selectedHtmlApp?.isSystemSandbox}
+                  onChange={(e) => {
+                    setEditPublicUrl(e.target.value);
+                    setAccessSavedMsg(null);
+                  }}
+                  placeholder="https://my-public-shop.vercel.app/"
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Seller Admin Portal URL (Add/Edit Site)
+                </label>
+                <input
+                  type="url"
+                  value={editManagerUrl}
+                  disabled={selectedHtmlApp?.isSystemSandbox}
+                  onChange={(e) => {
+                    setEditManagerUrl(e.target.value);
+                    setAccessSavedMsg(null);
+                  }}
+                  placeholder="https://my-seller-admin.vercel.app/"
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
+                />
+              </div>
+            </div>
+
+            {/* Multiple Authorized Seller Gmails */}
+            <div className="space-y-2 border-t border-slate-200 pt-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <label className="text-xs font-medium text-slate-700">
+                  Authorized Seller Gmail Accounts (Multiple Gmails allowed for this App / URL)
+                </label>
+                {ownerEmail && (
+                  <span className="text-[11px] text-slate-500">
+                    App Owner (<span className="font-mono text-slate-700">{ownerEmail}</span>) always has access
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={emailInput}
+                  disabled={selectedHtmlApp?.isSystemSandbox}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addEmailsFromInput();
+                    }
+                  }}
+                  placeholder="Enter Gmail address(es) e.g. seller1@gmail.com, seller2@gmail.com"
+                  className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"
                 />
                 <button
                   type="button"
-                  onClick={() => setHtmlApiServer(publicRenderUrl)}
-                  className="px-2.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer whitespace-nowrap"
+                  disabled={selectedHtmlApp?.isSystemSandbox}
+                  onClick={addEmailsFromInput}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  Render URL
+                  <MailPlus className="w-3.5 h-3.5" />
+                  <span>Add Gmail</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAccess || !selectedHtmlApp || selectedHtmlApp.isSystemSandbox}
+                  onClick={handleSaveSiteAccess}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{savingAccess ? 'Saving...' : 'Save URLs & Seller Gmails'}</span>
                 </button>
               </div>
+
+              {allowedEmails.length > 0 ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {allowedEmails.map((em) => (
+                    <span
+                      key={em}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-white border border-slate-300 text-slate-800 rounded-md"
+                    >
+                      <span>{em}</span>
+                      {!selectedHtmlApp?.isSystemSandbox && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEmail(em)}
+                          title={`Remove ${em}`}
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  No extra seller Gmails added yet — currently only the App Owner can sign in to the Seller Admin site.
+                </p>
+              )}
+
+              {accessSavedMsg && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+                  {accessSavedMsg}
+                </div>
+              )}
             </div>
           </div>
 
-          {publicProductsEndpoint && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-xs">
-              <div className="font-mono text-slate-700 truncate">
-                <span className="text-slate-500 mr-2">GET</span>
-                {publicProductsEndpoint}
+          {/* Step 2: 2 Separate Standalone HTML Exports */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Storefront / Portal Brand Title
+                </label>
+                <input
+                  type="text"
+                  value={storeTitle}
+                  onChange={(e) => setStoreTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => copyText('api-url', publicProductsEndpoint)}
-                className="text-blue-700 font-medium hover:underline cursor-pointer shrink-0"
-              >
-                {copiedFlag === 'api-url' ? 'Copied API URL' : 'Copy API Endpoint'}
-              </button>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Backend API Server URL
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={htmlApiServer}
+                    onChange={(e) => setHtmlApiServer(e.target.value)}
+                    className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setHtmlApiServer(publicRenderUrl)}
+                    className="px-2.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    Render URL
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
 
-          {generatedStoreHtml && (
-            <pre className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono overflow-x-auto max-h-64">
-              {generatedStoreHtml}
-            </pre>
-          )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* HTML #1: Public Storefront */}
+              <div
+                onClick={() => setHtmlTab('public')}
+                className={`border rounded-xl p-4 space-y-3 cursor-pointer transition-colors ${
+                  htmlTab === 'public'
+                    ? 'border-blue-500 bg-blue-50/40'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-blue-700">HTML #1 · Visitors / Customers</div>
+                    <h3 className="font-display text-sm font-semibold text-slate-900 mt-0.5">
+                      Public Storefront Showcase (View-Only)
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Anyone can browse products, search categories, and view multi-image ImgBB galleries. Contains zero edit or upload buttons.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!generatedPublicHtml}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHtmlTab('public');
+                      void copyText('public-html', generatedPublicHtml);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedFlag === 'public-html' ? 'Copied Public HTML' : 'Copy Public HTML'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!generatedPublicHtml}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDownloadHtml('public');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Storefront</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* HTML #2: Seller Admin Portal */}
+              <div
+                onClick={() => setHtmlTab('seller')}
+                className={`border rounded-xl p-4 space-y-3 cursor-pointer transition-colors ${
+                  htmlTab === 'seller'
+                    ? 'border-blue-500 bg-blue-50/40'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-emerald-700">HTML #2 · Authorized Gmails Only</div>
+                    <h3 className="font-display text-sm font-semibold text-slate-900 mt-0.5">
+                      Seller Admin Product Manager (Add / Edit + ImgBB)
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Deploy on a separate admin URL. Only the owner &amp; {allowedEmails.length} listed Gmail(s) can sign in to upload photos and manage products.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!generatedSellerHtml}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHtmlTab('seller');
+                      void copyText('seller-html', generatedSellerHtml);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedFlag === 'seller-html' ? 'Copied Seller HTML' : 'Copy Seller HTML'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!generatedSellerHtml}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDownloadHtml('seller');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Seller Admin</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {publicProductsEndpoint && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-xs">
+                <div className="font-mono text-slate-700 truncate">
+                  <span className="text-slate-500 mr-2">PUBLIC GET API</span>
+                  {publicProductsEndpoint}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyText('api-url', publicProductsEndpoint)}
+                  className="text-blue-700 font-medium hover:underline cursor-pointer shrink-0"
+                >
+                  {copiedFlag === 'api-url' ? 'Copied API URL' : 'Copy API Endpoint'}
+                </button>
+              </div>
+            )}
+
+            {activeHtmlCode && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-slate-600">
+                  Previewing:{' '}
+                  <span className="text-slate-900 font-semibold">
+                    {htmlTab === 'public'
+                      ? 'HTML #1 — Public Storefront (View-Only)'
+                      : 'HTML #2 — Seller Admin Portal (Authorized Gmails Only)'}
+                  </span>
+                </div>
+                <pre className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono overflow-x-auto max-h-60">
+                  {activeHtmlCode}
+                </pre>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

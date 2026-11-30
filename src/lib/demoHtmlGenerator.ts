@@ -327,7 +327,7 @@ export function buildStandaloneHtmlDemo(authServerUrl: string, clientId: string)
 </html>`;
 }
 
-export function buildProductStoreHtmlDemo(
+export function buildPublicCatalogHtmlDemo(
   apiServerUrl: string,
   clientId: string,
   storeTitle = 'Product Showcase'
@@ -339,33 +339,20 @@ export function buildProductStoreHtmlDemo(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${safeStoreTitle} — Powered by VanguardAuth Product API</title>
+  <title>${safeStoreTitle} — Public Product Catalog</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 0; }
     header { background: #ffffff; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 20; }
-    .nav-wrap { max-width: 1120px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    .brand { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-    .nav-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .user-chip { display: flex; align-items: center; gap: 10px; background: #f1f5f9; padding: 5px 12px 5px 5px; border-radius: 999px; font-size: 13px; }
-    .user-chip img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
-    .user-chip .initials { width: 28px; height: 28px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; }
-    button { background: #2563eb; color: #fff; border: 0; padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
-    button:hover { background: #1d4ed8; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    button.ghost { background: #e2e8f0; color: #0f172a; }
-    button.ghost:hover { background: #cbd5e1; }
-    button.dark { background: #0f172a; color: #fff; }
-    button.dark:hover { background: #1e293b; }
-    button.danger { background: #fee2e2; color: #991b1b; }
-    button.danger:hover { background: #fecaca; }
+    .nav-wrap { max-width: 1120px; margin: 0 auto; padding: 15px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { font-size: 12px; color: #64748b; }
 
-    main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
-    .banner { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 11px 15px; font-size: 13px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    main { max-width: 1120px; margin: 0 auto; padding: 26px 20px 60px; }
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
     .toolbar input { padding: 9px 13px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; min-width: 240px; background: #fff; }
     .cats { display: flex; gap: 8px; flex-wrap: wrap; }
-    .cats button { background: #fff; color: #475569; border: 1px solid #cbd5e1; padding: 7px 12px; font-weight: 500; }
+    .cats button { background: #fff; color: #475569; border: 1px solid #cbd5e1; padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
     .cats button.active { background: #0f172a; color: #fff; border-color: #0f172a; }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 20px; }
@@ -373,33 +360,26 @@ export function buildProductStoreHtmlDemo(
     .pcard:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(15,23,42,0.18); }
     .pcard-img-wrap { aspect-ratio: 4 / 3; background: #f1f5f9; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
     .pcard-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
-    .draft-tag { position: absolute; top: 10px; left: 10px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid #fde68a; }
     .pcard-body { padding: 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
     .pcard-meta { font-size: 12px; color: #64748b; display: flex; justify-content: space-between; gap: 8px; }
     .pcard-title { font-size: 16px; font-weight: 700; color: #0f172a; margin: 0; }
     .pcard-sub { font-size: 13px; color: #475569; margin: 0; line-height: 1.4; }
     .pcard-footer { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
-    .pcard-owner-actions { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9; display: flex; gap: 8px; }
-    .pcard-owner-actions button { padding: 6px 10px; font-size: 12px; flex: 1; }
     .stock-in { font-size: 12px; font-weight: 600; color: #047857; }
     .stock-out { font-size: 12px; font-weight: 600; color: #b91c1c; }
 
-    .empty, .err, .ok { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; text-align: center; color: #475569; font-size: 14px; margin-bottom: 16px; }
-    .err { background: #fef2f2; border-color: #fecaca; color: #991b1b; text-align: left; padding: 12px 15px; }
-    .ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; text-align: left; padding: 12px 15px; }
+    .empty, .err { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; text-align: center; color: #475569; font-size: 14px; }
+    .err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 
-    /* Shared Modal Overlay */
     .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.62); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
     .modal-bg.open { display: flex; }
-
-    /* Product Detail + Multi-Image Gallery Modal */
     .modal { background: #fff; border-radius: 16px; max-width: 920px; width: 100%; max-height: 90vh; overflow-y: auto; display: grid; grid-template-columns: 1.15fr 1fr; }
     @media (max-width: 760px) { .modal { grid-template-columns: 1fr; } }
     .gallery-col { padding: 20px; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 12px; }
     .main-photo-box { aspect-ratio: 4 / 3; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
     .main-photo-box img { width: 100%; height: 100%; object-fit: contain; }
     .thumb-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-    .thumb-btn { padding: 0; border: 2px solid transparent; border-radius: 8px; width: 64px; height: 64px; overflow: hidden; background: #fff; flex-shrink: 0; }
+    .thumb-btn { padding: 0; border: 2px solid transparent; border-radius: 8px; width: 64px; height: 64px; overflow: hidden; background: #fff; flex-shrink: 0; cursor: pointer; }
     .thumb-btn.active { border-color: #2563eb; }
     .thumb-btn img { width: 100%; height: 100%; object-fit: cover; }
     .caption-text { font-size: 12px; color: #64748b; }
@@ -412,73 +392,30 @@ export function buildProductStoreHtmlDemo(
     .specs-table td { padding: 7px 0; border-bottom: 1px solid #f1f5f9; }
     .specs-table td:first-child { color: #64748b; width: 42%; font-weight: 500; }
     .specs-table td:last-child { color: #0f172a; font-weight: 600; }
-
-    /* Product Create/Edit Modal */
-    .editor-modal { background: #fff; border-radius: 16px; max-width: 780px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 24px; }
-    .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; margin-bottom: 18px; }
-    .editor-head h2 { margin: 0; font-size: 19px; }
-    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
-    .full { grid-column: 1 / -1; }
-    .f-label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 5px; }
-    .f-input, .f-select, .f-textarea { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; font-family: inherit; background: #fff; color: #0f172a; }
-    .f-textarea { resize: vertical; min-height: 82px; }
-    .price-row { display: flex; gap: 8px; }
-    .price-row select { width: 92px; flex-shrink: 0; }
-
-    .section-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
-    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    .upload-label { display: inline-flex; align-items: center; gap: 6px; background: #0f172a; color: #fff; padding: 8px 13px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .upload-label:hover { background: #1e293b; }
-    .img-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
-    .img-item { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: flex-start; }
-    .img-item img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; flex-shrink: 0; }
-    .img-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-    .img-item-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #64748b; }
-    .img-mini-btns { display: flex; gap: 6px; }
-    .img-mini-btns button { padding: 3px 7px; font-size: 11px; }
-    .spec-row { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
-    @media (max-width: 540px) { .spec-row { grid-template-columns: 1fr; } }
-    .editor-actions { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+    button.ghost { background: #e2e8f0; color: #0f172a; border: 0; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
   <header>
     <div class="nav-wrap">
-      <div class="brand">${safeStoreTitle}</div>
-      <div class="nav-actions">
-        <div id="user-chip" class="user-chip" style="display:none;">
-          <img id="hdr-avatar" alt="Avatar" referrerpolicy="no-referrer" style="display:none;" />
-          <div id="hdr-initials" class="initials" style="display:none;"></div>
-          <span id="hdr-name"></span>
-        </div>
-        <button id="add-product-btn" type="button" style="display:none;">+ Add Product</button>
-        <button id="auth-btn" type="button">Login to Manage Products</button>
-        <button id="logout-btn" class="ghost" type="button" style="display:none;">Sign Out</button>
+      <div>
+        <div class="brand">${safeStoreTitle}</div>
+        <div class="subtitle">Public Product Showcase (View-Only Storefront)</div>
       </div>
+      <div id="catalog-count" class="subtitle"></div>
     </div>
   </header>
 
   <main>
-    <div id="manage-banner" class="banner" style="display:none;">
-      <span id="manage-banner-text"></span>
-      <button id="banner-add-btn" type="button">+ Add New Product</button>
-    </div>
-
     <div class="toolbar">
       <div id="category-bar" class="cats"></div>
       <input id="search-input" type="search" placeholder="Search products, SKU, category..." />
     </div>
-
-    <div id="status-box" class="ok" style="display:none;"></div>
     <div id="error-box" class="err" style="display:none;"></div>
     <div id="product-grid" class="grid"></div>
-    <div id="empty-box" class="empty" style="display:none;">
-      No products added yet. Sign in with your developer account and click <strong>+ Add Product</strong> to upload images to ImgBB and publish products right from this page.
-    </div>
+    <div id="empty-box" class="empty" style="display:none;">No published products found for this storefront yet.</div>
   </main>
 
-  <!-- Visitor Product Detail + Multi-Image Gallery Modal -->
   <div id="modal-bg" class="modal-bg">
     <div class="modal" role="dialog" aria-modal="true">
       <div class="gallery-col">
@@ -504,129 +441,16 @@ export function buildProductStoreHtmlDemo(
         <div id="m-sku" style="font-size:12px;font-family:ui-monospace,monospace;color:#64748b;"></div>
         <div id="m-desc" class="detail-desc"></div>
         <table id="m-specs" class="specs-table"></table>
-        <div id="m-owner-actions" style="display:none;gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid #f1f5f9;">
-          <button id="m-edit-btn" class="dark" type="button">Edit Product</button>
-          <button id="m-delete-btn" class="danger" type="button">Delete Product</button>
-        </div>
       </div>
-    </div>
-  </div>
-
-  <!-- Add / Edit Product + ImgBB Upload Modal -->
-  <div id="editor-modal-bg" class="modal-bg">
-    <div class="editor-modal" role="dialog" aria-modal="true">
-      <div class="editor-head">
-        <h2 id="editor-title">Add New Product</h2>
-        <button id="editor-close" class="ghost" type="button">Close</button>
-      </div>
-
-      <div id="editor-err" class="err" style="display:none;"></div>
-
-      <form id="product-form">
-        <div class="form-grid">
-          <div class="full">
-            <label class="f-label" for="ed-title">Product Title *</label>
-            <input id="ed-title" class="f-input" type="text" required placeholder="e.g. Wireless ANC Headphones" />
-          </div>
-          <div>
-            <label class="f-label" for="ed-subtitle">Short Subtitle</label>
-            <input id="ed-subtitle" class="f-input" type="text" placeholder="e.g. 40h battery · Bluetooth 5.3" />
-          </div>
-          <div>
-            <label class="f-label" for="ed-category">Category</label>
-            <input id="ed-category" class="f-input" type="text" value="General" placeholder="e.g. Electronics" />
-          </div>
-          <div>
-            <label class="f-label" for="ed-price">Price *</label>
-            <div class="price-row">
-              <select id="ed-currency" class="f-select">
-                <option value="INR">INR</option>
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
-              </select>
-              <input id="ed-price" class="f-input" type="number" min="0" step="0.01" value="0" required />
-            </div>
-          </div>
-          <div>
-            <label class="f-label" for="ed-sku">SKU (Optional)</label>
-            <input id="ed-sku" class="f-input" type="text" placeholder="SKU-001" />
-          </div>
-          <div>
-            <label class="f-label" for="ed-status">Visibility</label>
-            <select id="ed-status" class="f-select">
-              <option value="published">Published (Visible to Everyone)</option>
-              <option value="draft">Draft (Only Visible to Owner)</option>
-            </select>
-          </div>
-          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
-            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
-              <input id="ed-instock" type="checkbox" checked />
-              <span>Product In Stock</span>
-            </label>
-          </div>
-          <div class="full">
-            <label class="f-label" for="ed-desc">Full Description &amp; Details</label>
-            <textarea id="ed-desc" class="f-textarea" placeholder="Write complete product details, features, warranty, and box contents..."></textarea>
-          </div>
-        </div>
-
-        <!-- Multi-Image ImgBB Upload -->
-        <div class="section-box">
-          <div class="section-head">
-            <div>
-              <div class="f-label" style="margin-bottom:2px;">Product Images (Uploaded to ImgBB)</div>
-              <div style="font-size:12px;color:#64748b;">Upload multiple product photos at once; first image is the main cover.</div>
-            </div>
-            <label class="upload-label">
-              <span>+ Upload Multiple Photos to ImgBB</span>
-              <input id="ed-files" type="file" accept="image/*" multiple style="display:none;" />
-            </label>
-          </div>
-          <div id="ed-upload-status" style="font-size:12px;color:#1d4ed8;font-weight:600;margin-bottom:8px;display:none;"></div>
-          <div style="display:flex;gap:8px;">
-            <input id="ed-manual-url" class="f-input" type="url" placeholder="Or paste an existing image URL (https://...)" />
-            <button id="ed-add-url-btn" class="ghost" type="button" style="white-space:nowrap;">Add URL</button>
-          </div>
-          <div id="ed-img-list" class="img-list"></div>
-        </div>
-
-        <!-- Specs / Key-Value Details -->
-        <div class="section-box">
-          <div class="section-head">
-            <div class="f-label" style="margin:0;">Specifications &amp; Extra Details (Optional)</div>
-            <button id="ed-add-spec-btn" class="ghost" type="button" style="padding:5px 10px;font-size:12px;">+ Add Detail Row</button>
-          </div>
-          <div id="ed-spec-list"></div>
-        </div>
-
-        <div class="editor-actions">
-          <button id="ed-cancel-btn" class="ghost" type="button">Cancel</button>
-          <button id="ed-submit-btn" type="submit">Save Product</button>
-        </div>
-      </form>
     </div>
   </div>
 
   <script>
     const API_SERVER = '${cleanServer}';
     const CLIENT_ID = '${clientId}';
-    const REDIRECT_URI = window.location.origin + window.location.pathname;
-
-    // Keep OAuth Bearer token strictly in JavaScript memory (never in localStorage/sessionStorage)
-    let currentAccessToken = null;
-    let currentUser = null;
-    let canManageProducts = false;
 
     let allProducts = [];
-    let ownedIds = {};
     let selectedCategory = 'All';
-    let modalProduct = null;
-
-    let editingProductId = null;
-    let editorImages = [];
-    let editorSpecs = [{ label: '', value: '' }];
-    let isUploadingImages = false;
 
     function isSafeHttpUrl(url) {
       try {
@@ -646,78 +470,12 @@ export function buildProductStoreHtmlDemo(
       }
     }
 
-    function showStatus(msg) {
-      const box = document.getElementById('status-box');
-      if (!msg) { box.style.display = 'none'; return; }
-      box.textContent = msg;
-      box.style.display = 'block';
-    }
-
-    function showError(msg) {
-      const box = document.getElementById('error-box');
-      if (!msg) { box.style.display = 'none'; return; }
-      box.textContent = msg;
-      box.style.display = 'block';
-    }
-
-    function showEditorError(msg) {
-      const box = document.getElementById('editor-err');
-      if (!msg) { box.style.display = 'none'; return; }
-      box.textContent = msg;
-      box.style.display = 'block';
-    }
-
-    function renderUserHeader(userInfo) {
-      currentUser = userInfo;
-      const chip = document.getElementById('user-chip');
-      const authBtn = document.getElementById('auth-btn');
-      const logoutBtn = document.getElementById('logout-btn');
-      const addBtn = document.getElementById('add-product-btn');
-      const banner = document.getElementById('manage-banner');
-      const bannerText = document.getElementById('manage-banner-text');
-      const nameEl = document.getElementById('hdr-name');
-      const imgEl = document.getElementById('hdr-avatar');
-      const initEl = document.getElementById('hdr-initials');
-
-      const displayName = userInfo.name || userInfo.email || 'Signed In';
-      nameEl.textContent = displayName + (userInfo.email ? ' (' + userInfo.email + ')' : '');
-      chip.style.display = 'flex';
-      authBtn.style.display = 'none';
-      logoutBtn.style.display = 'inline-block';
-
-      if (canManageProducts) {
-        addBtn.style.display = 'inline-block';
-        banner.style.display = 'flex';
-        bannerText.textContent = 'Signed in as ' + displayName + ' — You can add products, upload multiple photos to ImgBB, and edit or delete your products right from this page.';
-      } else {
-        addBtn.style.display = 'none';
-        banner.style.display = 'none';
-      }
-
-      if (userInfo.picture && isSafeHttpUrl(userInfo.picture)) {
-        imgEl.src = userInfo.picture;
-        imgEl.style.display = 'block';
-        initEl.style.display = 'none';
-        imgEl.onerror = function () {
-          imgEl.style.display = 'none';
-          initEl.textContent = displayName.slice(0, 2).toUpperCase();
-          initEl.style.display = 'flex';
-        };
-      } else {
-        imgEl.style.display = 'none';
-        initEl.textContent = displayName.slice(0, 2).toUpperCase();
-        initEl.style.display = 'flex';
-      }
-    }
-
     function openProductModal(product) {
-      modalProduct = product;
       const bg = document.getElementById('modal-bg');
       const mainImg = document.getElementById('m-main-img');
       const captionEl = document.getElementById('m-caption');
       const thumbsEl = document.getElementById('m-thumbs');
       const specsEl = document.getElementById('m-specs');
-      const ownerActionsEl = document.getElementById('m-owner-actions');
 
       document.getElementById('m-cat').textContent = product.category || 'Product';
       document.getElementById('m-title').textContent = product.title || '';
@@ -776,12 +534,6 @@ export function buildProductStoreHtmlDemo(
         specsEl.appendChild(tr);
       });
 
-      if (canManageProducts && ownedIds[product.productId]) {
-        ownerActionsEl.style.display = 'flex';
-      } else {
-        ownerActionsEl.style.display = 'none';
-      }
-
       bg.classList.add('open');
     }
 
@@ -790,16 +542,6 @@ export function buildProductStoreHtmlDemo(
     });
     document.getElementById('modal-bg').addEventListener('click', function (e) {
       if (e.target === this) this.classList.remove('open');
-    });
-    document.getElementById('m-edit-btn').addEventListener('click', function () {
-      if (!modalProduct) return;
-      document.getElementById('modal-bg').classList.remove('open');
-      openEditorModal(modalProduct);
-    });
-    document.getElementById('m-delete-btn').addEventListener('click', async function () {
-      if (!modalProduct) return;
-      document.getElementById('modal-bg').classList.remove('open');
-      await deleteProduct(modalProduct.productId);
     });
 
     function renderProducts() {
@@ -817,6 +559,7 @@ export function buildProductStoreHtmlDemo(
         return catOk && textOk;
       });
 
+      document.getElementById('catalog-count').textContent = filtered.length + ' products';
       grid.textContent = '';
       if (filtered.length === 0) {
         empty.style.display = 'block';
@@ -844,13 +587,6 @@ export function buildProductStoreHtmlDemo(
           noImg.style.color = '#64748b';
           noImg.textContent = 'No Image';
           imgWrap.appendChild(noImg);
-        }
-
-        if (p.status === 'draft') {
-          const badge = document.createElement('span');
-          badge.className = 'draft-tag';
-          badge.textContent = 'DRAFT';
-          imgWrap.appendChild(badge);
         }
 
         const body = document.createElement('div');
@@ -888,34 +624,6 @@ export function buildProductStoreHtmlDemo(
         body.appendChild(title);
         body.appendChild(sub);
         body.appendChild(footer);
-
-        if (canManageProducts && ownedIds[p.productId]) {
-          const actRow = document.createElement('div');
-          actRow.className = 'pcard-owner-actions';
-
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.className = 'ghost';
-          editBtn.textContent = 'Edit';
-          editBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            openEditorModal(p);
-          });
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'danger';
-          delBtn.textContent = 'Delete';
-          delBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            deleteProduct(p.productId);
-          });
-
-          actRow.appendChild(editBtn);
-          actRow.appendChild(delBtn);
-          body.appendChild(actRow);
-        }
-
         card.appendChild(imgWrap);
         card.appendChild(body);
         grid.appendChild(card);
@@ -946,49 +654,500 @@ export function buildProductStoreHtmlDemo(
 
     document.getElementById('search-input').addEventListener('input', renderProducts);
 
-    async function loadProducts() {
-      showError('');
+    (async function loadCatalog() {
+      const errBox = document.getElementById('error-box');
       try {
-        const pubRes = await fetch(API_SERVER + '/api/v1/public/products?clientId=' + encodeURIComponent(CLIENT_ID));
-        const pubData = await pubRes.json();
-        if (!pubRes.ok) throw new Error(pubData.error || 'Failed to load products');
-        const publicList = pubData.products || [];
-
-        ownedIds = {};
-        if (currentAccessToken && canManageProducts) {
-          const devRes = await fetch(API_SERVER + '/api/v1/products?clientId=' + encodeURIComponent(CLIENT_ID), {
-            headers: { Authorization: 'Bearer ' + currentAccessToken },
-          });
-          if (devRes.ok) {
-            const devData = await devRes.json();
-            const devList = devData.products || [];
-            const byId = {};
-            const merged = [];
-            devList.forEach(function (item) {
-              ownedIds[item.productId] = true;
-              byId[item.productId] = true;
-              merged.push(item);
-            });
-            publicList.forEach(function (item) {
-              if (!byId[item.productId]) merged.push(item);
-            });
-            allProducts = merged;
-          } else {
-            allProducts = publicList;
-          }
-        } else {
-          allProducts = publicList;
-        }
-
+        const res = await fetch(API_SERVER + '/api/v1/public/products?clientId=' + encodeURIComponent(CLIENT_ID));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load catalog');
+        allProducts = data.products || [];
         renderCategories();
         renderProducts();
       } catch (err) {
-        const msg = err && err.message ? err.message : 'Unable to fetch products from API server.';
-        showError(msg === 'Failed to fetch' ? 'Failed to connect to ' + API_SERVER + '. Verify API_SERVER URL or wait if Render is waking up.' : msg);
+        errBox.style.display = 'block';
+        errBox.textContent = err && err.message === 'Failed to fetch'
+          ? 'Unable to connect to ' + API_SERVER + '. Verify API_SERVER URL or wait while server wakes up.'
+          : (err && err.message ? err.message : 'Unable to fetch products.');
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+export function buildProductManagerHtmlDemo(
+  apiServerUrl: string,
+  clientId: string,
+  storeTitle = 'Seller Admin Portal',
+  publicStoreUrl = ''
+): string {
+  const cleanServer = apiServerUrl.replace(/\/+$/, '');
+  const safeStoreTitle = storeTitle.replace(/[<>&"']/g, '');
+  const cleanPublicUrl = publicStoreUrl.trim().replace(/[<>"']/g, '');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeStoreTitle} — Authorized Product Manager</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 0; }
+    header { background: #ffffff; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 20; }
+    .nav-wrap { max-width: 1120px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: #64748b; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .user-chip { display: flex; align-items: center; gap: 10px; background: #f1f5f9; padding: 5px 12px 5px 5px; border-radius: 999px; font-size: 13px; }
+    .user-chip img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+    .user-chip .initials { width: 28px; height: 28px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+
+    button, a.btn-link { background: #2563eb; color: #fff; border: 0; padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover, a.btn-link:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.ghost, a.btn-link.ghost { background: #e2e8f0; color: #0f172a; }
+    button.ghost:hover, a.btn-link.ghost:hover { background: #cbd5e1; }
+    button.danger { background: #fee2e2; color: #991b1b; }
+    button.danger:hover { background: #fecaca; }
+
+    main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
+    .gate-card { max-width: 560px; margin: 40px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; box-shadow: 0 4px 24px -8px rgba(15,23,42,0.08); }
+    .gate-card h1 { font-size: 21px; margin: 0 0 8px; }
+    .gate-card p { font-size: 14px; color: #475569; line-height: 1.55; margin: 0 0 18px; }
+    .denied-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 20px; max-width: 620px; margin: 30px auto; }
+    .denied-box h2 { margin: 0 0 8px; font-size: 18px; }
+
+    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px 15px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+    .err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 15px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+
+    .workspace-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .workspace-top input { padding: 9px 13px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; min-width: 240px; background: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 20px; }
+    .pcard { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+    .pcard-img-wrap { aspect-ratio: 4 / 3; background: #f1f5f9; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .pcard-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .status-tag { position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+    .tag-pub { background: #d1fae5; color: #065f46; }
+    .tag-draft { background: #fef3c7; color: #92400e; }
+    .pcard-body { padding: 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .pcard-meta { font-size: 12px; color: #64748b; display: flex; justify-content: space-between; }
+    .pcard-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .pcard-sub { font-size: 13px; color: #475569; margin: 0; line-height: 1.4; }
+    .pcard-footer { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
+    .pcard-actions { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9; display: flex; gap: 8px; }
+    .pcard-actions button { flex: 1; padding: 7px 10px; font-size: 12px; }
+
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.62); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .modal-bg.open { display: flex; }
+    .editor-modal { background: #fff; border-radius: 16px; max-width: 780px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 24px; }
+    .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; margin-bottom: 18px; }
+    .editor-head h2 { margin: 0; font-size: 19px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+    .full { grid-column: 1 / -1; }
+    .f-label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 5px; }
+    .f-input, .f-select, .f-textarea { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; font-family: inherit; background: #fff; color: #0f172a; }
+    .f-textarea { resize: vertical; min-height: 82px; }
+    .price-row { display: flex; gap: 8px; }
+    .price-row select { width: 92px; flex-shrink: 0; }
+
+    .section-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .upload-label { display: inline-flex; align-items: center; gap: 6px; background: #0f172a; color: #fff; padding: 8px 13px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .img-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+    .img-item { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: flex-start; }
+    .img-item img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; flex-shrink: 0; }
+    .img-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .img-item-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #64748b; }
+    .img-mini-btns { display: flex; gap: 6px; }
+    .img-mini-btns button { padding: 3px 7px; font-size: 11px; }
+    .spec-row { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+    @media (max-width: 540px) { .spec-row { grid-template-columns: 1fr; } }
+    .editor-actions { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-wrap">
+      <div>
+        <div class="brand">${safeStoreTitle}</div>
+        <div class="brand-sub">Seller / Admin Portal (Gmail-Restricted Product Management)</div>
+      </div>
+      <div class="nav-actions">
+        <a id="public-store-link" class="btn-link ghost" target="_blank" rel="noopener noreferrer" style="display:none;">View Public Storefront</a>
+        <div id="user-chip" class="user-chip" style="display:none;">
+          <img id="hdr-avatar" alt="Avatar" referrerpolicy="no-referrer" style="display:none;" />
+          <div id="hdr-initials" class="initials" style="display:none;"></div>
+          <span id="hdr-name"></span>
+        </div>
+        <button id="add-product-btn" type="button" style="display:none;">+ Add Product</button>
+        <button id="auth-btn" type="button">Sign In with Authorized Gmail</button>
+        <button id="logout-btn" class="ghost" type="button" style="display:none;">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="gate-card" class="gate-card">
+      <h1>Authorized Product Manager</h1>
+      <p>Sign in with your Gmail / VanguardAuth account to add, edit, or delete products and upload multi-image galleries to ImgBB. Only Gmail accounts added by the site owner can manage products here.</p>
+      <button id="gate-login-btn" type="button">Sign In to Manage Products</button>
+    </div>
+
+    <div id="denied-box" class="denied-box" style="display:none;">
+      <h2>Access Denied — Gmail Not Authorized</h2>
+      <p id="denied-msg" style="font-size:14px;line-height:1.5;margin:0 0 14px;"></p>
+      <button id="switch-account-btn" class="ghost" type="button">Sign Out &amp; Use Another Gmail</button>
+    </div>
+
+    <div id="workspace" style="display:none;">
+      <div id="status-box" class="ok" style="display:none;"></div>
+      <div id="error-box" class="err" style="display:none;"></div>
+
+      <div class="workspace-top">
+        <input id="search-input" type="search" placeholder="Search your products by title, SKU, category..." />
+        <button id="top-add-btn" type="button">+ Add New Product</button>
+      </div>
+
+      <div id="product-grid" class="grid"></div>
+      <div id="empty-box" style="display:none;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px;text-align:center;color:#475569;font-size:14px;">
+        No products added yet. Click <strong>+ Add New Product</strong> to upload ImgBB images and publish your first product.
+      </div>
+    </div>
+  </main>
+
+  <!-- Add / Edit Product + ImgBB Upload Modal -->
+  <div id="editor-modal-bg" class="modal-bg">
+    <div class="editor-modal" role="dialog" aria-modal="true">
+      <div class="editor-head">
+        <h2 id="editor-title">Add New Product</h2>
+        <button id="editor-close" class="ghost" type="button">Close</button>
+      </div>
+
+      <div id="editor-err" class="err" style="display:none;"></div>
+
+      <form id="product-form">
+        <div class="form-grid">
+          <div class="full">
+            <label class="f-label" for="ed-title">Product Title *</label>
+            <input id="ed-title" class="f-input" type="text" required placeholder="e.g. Wireless ANC Headphones" />
+          </div>
+          <div>
+            <label class="f-label" for="ed-subtitle">Short Subtitle</label>
+            <input id="ed-subtitle" class="f-input" type="text" placeholder="e.g. 40h battery · Bluetooth 5.3" />
+          </div>
+          <div>
+            <label class="f-label" for="ed-category">Category</label>
+            <input id="ed-category" class="f-input" type="text" value="General" placeholder="e.g. Electronics" />
+          </div>
+          <div>
+            <label class="f-label" for="ed-price">Price *</label>
+            <div class="price-row">
+              <select id="ed-currency" class="f-select">
+                <option value="INR">INR</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+              <input id="ed-price" class="f-input" type="number" min="0" step="0.01" value="0" required />
+            </div>
+          </div>
+          <div>
+            <label class="f-label" for="ed-sku">SKU (Optional)</label>
+            <input id="ed-sku" class="f-input" type="text" placeholder="SKU-001" />
+          </div>
+          <div>
+            <label class="f-label" for="ed-status">Visibility</label>
+            <select id="ed-status" class="f-select">
+              <option value="published">Published (Live on Public Storefront)</option>
+              <option value="draft">Draft (Hidden from Public)</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+              <input id="ed-instock" type="checkbox" checked />
+              <span>In Stock</span>
+            </label>
+          </div>
+          <div class="full">
+            <label class="f-label" for="ed-desc">Full Description &amp; Details</label>
+            <textarea id="ed-desc" class="f-textarea" placeholder="Write complete product details, features, warranty, and box contents..."></textarea>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-head">
+            <div>
+              <div class="f-label" style="margin-bottom:2px;">Product Images (Uploaded to ImgBB)</div>
+              <div style="font-size:12px;color:#64748b;">Select multiple photos; the first photo is the cover photo.</div>
+            </div>
+            <label class="upload-label">
+              <span>+ Upload Photos to ImgBB</span>
+              <input id="ed-files" type="file" accept="image/*" multiple style="display:none;" />
+            </label>
+          </div>
+          <div id="ed-upload-status" style="font-size:12px;color:#1d4ed8;font-weight:600;margin-bottom:8px;display:none;"></div>
+          <div style="display:flex;gap:8px;">
+            <input id="ed-manual-url" class="f-input" type="url" placeholder="Or paste an image URL (https://...)" />
+            <button id="ed-add-url-btn" class="ghost" type="button" style="white-space:nowrap;">Add URL</button>
+          </div>
+          <div id="ed-img-list" class="img-list"></div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-head">
+            <div class="f-label" style="margin:0;">Specifications &amp; Extra Details (Optional)</div>
+            <button id="ed-add-spec-btn" class="ghost" type="button" style="padding:5px 10px;font-size:12px;">+ Add Detail Row</button>
+          </div>
+          <div id="ed-spec-list"></div>
+        </div>
+
+        <div class="editor-actions">
+          <button id="ed-cancel-btn" class="ghost" type="button">Cancel</button>
+          <button id="ed-submit-btn" type="submit">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const API_SERVER = '${cleanServer}';
+    const CLIENT_ID = '${clientId}';
+    const PUBLIC_STORE_URL = '${cleanPublicUrl}';
+    const REDIRECT_URI = window.location.origin + window.location.pathname;
+
+    // Bearer access token held strictly in JS memory (never localStorage/sessionStorage)
+    let currentAccessToken = null;
+    let managedProducts = [];
+    let editingProductId = null;
+    let editorImages = [];
+    let editorSpecs = [{ label: '', value: '' }];
+    let isUploadingImages = false;
+
+    function isSafeHttpUrl(url) {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
       }
     }
 
-    // --- Editor Modal: Add / Edit Product + ImgBB Multi-Image Upload ---
+    if (PUBLIC_STORE_URL && isSafeHttpUrl(PUBLIC_STORE_URL)) {
+      const link = document.getElementById('public-store-link');
+      link.href = PUBLIC_STORE_URL;
+      link.style.display = 'inline-flex';
+    }
+
+    function formatPrice(price, currency) {
+      if (!price && price !== 0) return '';
+      try {
+        return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || 'INR' }).format(price);
+      } catch {
+        return (currency || 'INR') + ' ' + price;
+      }
+    }
+
+    function showStatus(msg) {
+      const box = document.getElementById('status-box');
+      if (!msg) { box.style.display = 'none'; return; }
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('error-box');
+      if (!msg) { box.style.display = 'none'; return; }
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function showEditorError(msg) {
+      const box = document.getElementById('editor-err');
+      if (!msg) { box.style.display = 'none'; return; }
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function renderUserHeader(userInfo, authorized) {
+      const chip = document.getElementById('user-chip');
+      const authBtn = document.getElementById('auth-btn');
+      const logoutBtn = document.getElementById('logout-btn');
+      const addBtn = document.getElementById('add-product-btn');
+      const nameEl = document.getElementById('hdr-name');
+      const imgEl = document.getElementById('hdr-avatar');
+      const initEl = document.getElementById('hdr-initials');
+
+      const displayName = userInfo.name || userInfo.email || 'Signed In';
+      nameEl.textContent = userInfo.email ? displayName + ' (' + userInfo.email + ')' : displayName;
+      chip.style.display = 'flex';
+      authBtn.style.display = 'none';
+      logoutBtn.style.display = 'inline-block';
+      addBtn.style.display = authorized ? 'inline-block' : 'none';
+
+      if (userInfo.picture && isSafeHttpUrl(userInfo.picture)) {
+        imgEl.src = userInfo.picture;
+        imgEl.style.display = 'block';
+        initEl.style.display = 'none';
+        imgEl.onerror = function () {
+          imgEl.style.display = 'none';
+          initEl.textContent = displayName.slice(0, 2).toUpperCase();
+          initEl.style.display = 'flex';
+        };
+      } else {
+        imgEl.style.display = 'none';
+        initEl.textContent = displayName.slice(0, 2).toUpperCase();
+        initEl.style.display = 'flex';
+      }
+    }
+
+    function renderManagedProducts() {
+      const grid = document.getElementById('product-grid');
+      const empty = document.getElementById('empty-box');
+      const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
+
+      const filtered = managedProducts.filter(function (p) {
+        return !q ||
+          (p.title || '').toLowerCase().includes(q) ||
+          (p.subtitle || '').toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q);
+      });
+
+      grid.textContent = '';
+      if (filtered.length === 0) {
+        empty.style.display = 'block';
+        return;
+      }
+      empty.style.display = 'none';
+
+      filtered.forEach(function (p) {
+        const card = document.createElement('div');
+        card.className = 'pcard';
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'pcard-img-wrap';
+        const cover = (p.images || []).find(function (img) { return img && isSafeHttpUrl(img.url); });
+        if (cover) {
+          const img = document.createElement('img');
+          img.src = cover.url;
+          img.alt = p.title || 'Product';
+          img.referrerPolicy = 'no-referrer';
+          imgWrap.appendChild(img);
+        } else {
+          const noImg = document.createElement('span');
+          noImg.style.fontSize = '12px';
+          noImg.style.color = '#64748b';
+          noImg.textContent = 'No Image';
+          imgWrap.appendChild(noImg);
+        }
+
+        const badge = document.createElement('span');
+        badge.className = 'status-tag ' + (p.status === 'published' ? 'tag-pub' : 'tag-draft');
+        badge.textContent = p.status === 'published' ? 'PUBLISHED' : 'DRAFT';
+        imgWrap.appendChild(badge);
+
+        const body = document.createElement('div');
+        body.className = 'pcard-body';
+
+        const meta = document.createElement('div');
+        meta.className = 'pcard-meta';
+        const catSpan = document.createElement('span');
+        catSpan.textContent = p.category || 'General';
+        const countSpan = document.createElement('span');
+        const imgCount = Array.isArray(p.images) ? p.images.length : 0;
+        countSpan.textContent = imgCount + (imgCount === 1 ? ' photo' : ' photos');
+        meta.appendChild(catSpan);
+        meta.appendChild(countSpan);
+
+        const title = document.createElement('h3');
+        title.className = 'pcard-title';
+        title.textContent = p.title || '';
+
+        const sub = document.createElement('p');
+        sub.className = 'pcard-sub';
+        sub.textContent = p.subtitle || (p.description || '').slice(0, 90);
+
+        const footer = document.createElement('div');
+        footer.className = 'pcard-footer';
+        const priceEl = document.createElement('span');
+        priceEl.textContent = formatPrice(p.price, p.currency);
+        const stockEl = document.createElement('span');
+        stockEl.style.fontSize = '12px';
+        stockEl.style.color = p.inStock ? '#047857' : '#b91c1c';
+        stockEl.textContent = p.inStock ? 'In Stock' : 'Out of Stock';
+        footer.appendChild(priceEl);
+        footer.appendChild(stockEl);
+
+        const actRow = document.createElement('div');
+        actRow.className = 'pcard-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'ghost';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', function () { openEditorModal(p); });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', function () { deleteProduct(p.productId); });
+
+        actRow.appendChild(editBtn);
+        actRow.appendChild(delBtn);
+
+        body.appendChild(meta);
+        body.appendChild(title);
+        body.appendChild(sub);
+        body.appendChild(footer);
+        body.appendChild(actRow);
+        card.appendChild(imgWrap);
+        card.appendChild(body);
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById('search-input').addEventListener('input', renderManagedProducts);
+
+    async function loadAuthorizedProducts(userInfo) {
+      showError('');
+      try {
+        const res = await fetch(API_SERVER + '/api/v1/products?clientId=' + encodeURIComponent(CLIENT_ID), {
+          headers: { Authorization: 'Bearer ' + currentAccessToken },
+        });
+        const data = await res.json();
+
+        if (res.status === 403 || !res.ok) {
+          renderUserHeader(userInfo, false);
+          document.getElementById('gate-card').style.display = 'none';
+          document.getElementById('workspace').style.display = 'none';
+          document.getElementById('denied-box').style.display = 'block';
+          document.getElementById('denied-msg').textContent =
+            data.error || ('Your Gmail (' + (userInfo.email || 'unknown') + ') is not authorized to add or edit products here.');
+          return;
+        }
+
+        renderUserHeader(userInfo, true);
+        document.getElementById('gate-card').style.display = 'none';
+        document.getElementById('denied-box').style.display = 'none';
+        document.getElementById('workspace').style.display = 'block';
+
+        if (!PUBLIC_STORE_URL && data.websiteUrl && isSafeHttpUrl(data.websiteUrl)) {
+          const link = document.getElementById('public-store-link');
+          link.href = data.websiteUrl;
+          link.style.display = 'inline-flex';
+        }
+
+        managedProducts = data.products || [];
+        renderManagedProducts();
+      } catch (err) {
+        document.getElementById('gate-card').style.display = 'none';
+        document.getElementById('workspace').style.display = 'block';
+        showError(err && err.message ? err.message : 'Unable to verify seller permission.');
+      }
+    }
+
     function renderEditorImages() {
       const container = document.getElementById('ed-img-list');
       container.textContent = '';
@@ -1135,7 +1294,7 @@ export function buildProductStoreHtmlDemo(
     }
 
     document.getElementById('add-product-btn').addEventListener('click', function () { openEditorModal(null); });
-    document.getElementById('banner-add-btn').addEventListener('click', function () { openEditorModal(null); });
+    document.getElementById('top-add-btn').addEventListener('click', function () { openEditorModal(null); });
     document.getElementById('editor-close').addEventListener('click', closeEditorModal);
     document.getElementById('ed-cancel-btn').addEventListener('click', closeEditorModal);
     document.getElementById('editor-modal-bg').addEventListener('click', function (e) {
@@ -1202,6 +1361,7 @@ export function buildProductStoreHtmlDemo(
               Authorization: 'Bearer ' + currentAccessToken,
             },
             body: JSON.stringify({
+              clientId: CLIENT_ID,
               imageBase64: dataUrl,
               name: f.name.replace(/\\.[^.]+$/, ''),
             }),
@@ -1278,8 +1438,15 @@ export function buildProductStoreHtmlDemo(
         if (!res.ok) throw new Error(data.error || 'Failed to save product');
 
         closeEditorModal();
-        showStatus(editingProductId ? 'Product updated successfully.' : 'Product added and published!');
-        await loadProducts();
+        showStatus(editingProductId ? 'Product updated successfully.' : 'Product saved and published!');
+        const refreshRes = await fetch(API_SERVER + '/api/v1/products?clientId=' + encodeURIComponent(CLIENT_ID), {
+          headers: { Authorization: 'Bearer ' + currentAccessToken },
+        });
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json();
+          managedProducts = refreshData.products || [];
+          renderManagedProducts();
+        }
       } catch (err) {
         showEditorError(err && err.message ? err.message : 'Unable to save product.');
       } finally {
@@ -1289,10 +1456,7 @@ export function buildProductStoreHtmlDemo(
     });
 
     async function deleteProduct(productId) {
-      if (!currentAccessToken) {
-        showError('Sign in again to delete products.');
-        return;
-      }
+      if (!currentAccessToken) return;
       showError('');
       try {
         const res = await fetch(API_SERVER + '/api/v1/products/' + encodeURIComponent(productId), {
@@ -1302,13 +1466,13 @@ export function buildProductStoreHtmlDemo(
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to delete product');
         showStatus('Product deleted.');
-        await loadProducts();
+        managedProducts = managedProducts.filter(function (p) { return p.productId !== productId; });
+        renderManagedProducts();
       } catch (err) {
         showError(err && err.message ? err.message : 'Unable to delete product.');
       }
     }
 
-    // --- VanguardAuth OAuth 2.0 + PKCE Flow ---
     function base64Url(bytes) {
       let bin = '';
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -1324,7 +1488,7 @@ export function buildProductStoreHtmlDemo(
       return base64Url(new Uint8Array(hash));
     }
 
-    document.getElementById('auth-btn').addEventListener('click', async function () {
+    async function startLogin() {
       const verifier = randomString(32);
       const challenge = await sha256Challenge(verifier);
       const state = randomString(16);
@@ -1346,26 +1510,29 @@ export function buildProductStoreHtmlDemo(
       url.searchParams.set('code_challenge', challenge);
       url.searchParams.set('code_challenge_method', 'S256');
       window.location.assign(url.toString());
-    });
+    }
 
-    document.getElementById('logout-btn').addEventListener('click', function () {
+    function handleSignOut() {
       currentAccessToken = null;
-      currentUser = null;
-      canManageProducts = false;
-      ownedIds = {};
+      managedProducts = [];
       try {
         localStorage.removeItem('vg_verifier_' + CLIENT_ID);
         localStorage.removeItem('vg_state_' + CLIENT_ID);
       } catch {}
       sessionStorage.clear();
       window.location.replace(REDIRECT_URI);
-    });
+    }
+
+    document.getElementById('auth-btn').addEventListener('click', startLogin);
+    document.getElementById('gate-login-btn').addEventListener('click', startLogin);
+    document.getElementById('logout-btn').addEventListener('click', handleSignOut);
+    document.getElementById('switch-account-btn').addEventListener('click', handleSignOut);
 
     (async function init() {
       const params = new URLSearchParams(window.location.search);
       const oauthError = params.get('error');
       if (oauthError) {
-        showError(params.get('error_description') || oauthError);
+        document.getElementById('gate-card').querySelector('p').textContent = params.get('error_description') || oauthError;
       }
 
       const code = params.get('code');
@@ -1401,20 +1568,24 @@ export function buildProductStoreHtmlDemo(
                 headers: { Authorization: 'Bearer ' + currentAccessToken },
               });
               const userInfo = await uRes.json();
-              canManageProducts = userInfo.role === 'developer' || userInfo.role === 'admin';
-              renderUserHeader(userInfo);
-            } else {
-              showError(tokens.error || 'OAuth token exchange failed.');
+              await loadAuthorizedProducts(userInfo);
             }
           } catch (err) {
-            showError(err && err.message ? err.message : 'Login callback failed.');
+            document.getElementById('gate-card').querySelector('p').textContent =
+              err && err.message ? err.message : 'Sign-in callback failed.';
           }
         }
       }
-
-      await loadProducts();
     })();
   </script>
 </body>
 </html>`;
+}
+
+export function buildProductStoreHtmlDemo(
+  apiServerUrl: string,
+  clientId: string,
+  storeTitle = 'Product Showcase'
+): string {
+  return buildPublicCatalogHtmlDemo(apiServerUrl, clientId, storeTitle);
 }

@@ -27,6 +27,8 @@ const ApplicationSchema = new Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String, default: '', trim: true },
     websiteUrl: { type: String, default: '', trim: true },
+    managerPortalUrl: { type: String, default: '', trim: true },
+    allowedManagerEmails: { type: [String], default: [] },
     clientId: { type: String, required: true, unique: true, index: true },
     clientSecretHash: { type: String, required: true },
     clientSecretPrefix: { type: String, required: true },

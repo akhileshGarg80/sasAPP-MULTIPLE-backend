@@ -2,11 +2,28 @@ import crypto from 'node:crypto';
 import { env } from '../config/env.ts';
 import {
   dataStore,
+  type ApplicationRecord,
   type ProductImageRecord,
   type ProductRecord,
   type ProductSpecRecord,
+  type UserProfileRecord,
 } from '../repositories/dataStore.ts';
 import { isValidHttpUrl } from './applicationService.ts';
+
+export type ProductActor = Pick<UserProfileRecord, 'uid' | 'email' | 'role'>;
+
+export function canUserManageAppProducts(app: ApplicationRecord, actor: ProductActor): boolean {
+  if (app.ownerUid === actor.uid) return true;
+  if (app.ownerUid === 'platform_system' && (actor.role === 'developer' || actor.role === 'admin')) {
+    return true;
+  }
+  const cleanEmail = (actor.email || '').trim().toLowerCase();
+  if (!cleanEmail) return false;
+  return (
+    Array.isArray(app.allowedManagerEmails) &&
+    app.allowedManagerEmails.some((e) => e.trim().toLowerCase() === cleanEmail)
+  );
+}
 
 export function sanitizeProductForDeveloper(p: ProductRecord) {
   return {
@@ -169,6 +186,7 @@ function normalizeSpecs(specs: Array<{ label: string; value: string }> = []): Pr
 
 export async function createDeveloperProduct(input: {
   ownerUid: string;
+  actorUser?: ProductActor;
   appId?: string;
   clientId?: string;
   title: string;
@@ -194,8 +212,16 @@ export async function createDeveloperProduct(input: {
     app = await dataStore.findApplicationByClientId(input.clientId);
   }
   if (!app) throw Object.assign(new Error('Application not found for the provided appId or clientId.'), { statusCode: 404 });
-  if (app.ownerUid !== input.ownerUid && app.ownerUid !== 'platform_system') {
-    throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
+
+  const lookedUp = input.actorUser || (await dataStore.findUserByUid(input.ownerUid));
+  const actor: ProductActor = lookedUp || { uid: input.ownerUid, email: '', role: 'user' };
+  if (!canUserManageAppProducts(app, actor)) {
+    throw Object.assign(
+      new Error(
+        `You are not authorized to add products to "${app.name}". Add ${actor.email || 'your Gmail'} to Authorized Seller Emails first.`
+      ),
+      { statusCode: 403 }
+    );
   }
   if (app.status !== 'active') {
     throw Object.assign(new Error('Cannot add products to a revoked application.'), { statusCode: 400 });
@@ -231,7 +257,7 @@ export async function createDeveloperProduct(input: {
 
 export async function updateDeveloperProduct(
   productId: string,
-  ownerUid: string,
+  actorOrUid: string | ProductActor,
   updates: {
     title?: string;
     subtitle?: string;
@@ -254,8 +280,24 @@ export async function updateDeveloperProduct(
 ) {
   const existing = await dataStore.findProductById(productId);
   if (!existing) throw Object.assign(new Error('Product not found.'), { statusCode: 404 });
-  if (existing.ownerUid !== ownerUid) {
-    throw Object.assign(new Error('You do not own this product.'), { statusCode: 403 });
+
+  const actor: ProductActor =
+    typeof actorOrUid === 'string'
+      ? (await dataStore.findUserByUid(actorOrUid)) || { uid: actorOrUid, email: '', role: 'user' }
+      : actorOrUid;
+
+  const parentApp = await dataStore.findApplicationById(existing.appId);
+  const authorized = parentApp
+    ? canUserManageAppProducts(parentApp, actor)
+    : existing.ownerUid === actor.uid;
+
+  if (!authorized) {
+    throw Object.assign(new Error('You do not own this product or have manager authorization.'), {
+      statusCode: 403,
+    });
+  }
+  if (parentApp && parentApp.status !== 'active') {
+    throw Object.assign(new Error('Cannot modify products on a revoked application.'), { statusCode: 400 });
   }
 
   const nextImages = updates.images ? normalizeAndValidateImages(updates.images) : existing.images;
@@ -287,13 +329,27 @@ export async function updateDeveloperProduct(
   return sanitizeProductForDeveloper(updated);
 }
 
-export async function deleteDeveloperProduct(productId: string, ownerUid: string) {
+export async function deleteDeveloperProduct(productId: string, actorOrUid: string | ProductActor) {
   const existing = await dataStore.findProductById(productId);
   if (!existing) throw Object.assign(new Error('Product not found.'), { statusCode: 404 });
-  if (existing.ownerUid !== ownerUid) {
-    throw Object.assign(new Error('You do not own this product.'), { statusCode: 403 });
+
+  const actor: ProductActor =
+    typeof actorOrUid === 'string'
+      ? (await dataStore.findUserByUid(actorOrUid)) || { uid: actorOrUid, email: '', role: 'user' }
+      : actorOrUid;
+
+  const parentApp = await dataStore.findApplicationById(existing.appId);
+  const authorized = parentApp
+    ? canUserManageAppProducts(parentApp, actor)
+    : existing.ownerUid === actor.uid;
+
+  if (!authorized) {
+    throw Object.assign(new Error('You do not own this product or have manager authorization.'), {
+      statusCode: 403,
+    });
   }
-  await dataStore.deleteProduct(productId, ownerUid);
+
+  await dataStore.deleteProduct(productId);
   return sanitizeProductForDeveloper(existing);
 }
 

@@ -98,6 +98,8 @@ const createAppSchema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().max(300).optional(),
   websiteUrl: z.string().url().max(500).optional().or(z.literal('')),
+  managerPortalUrl: z.string().url().max(500).optional().or(z.literal('')),
+  allowedManagerEmails: z.array(z.string().email().max(254)).max(50).optional(),
   redirectUris: z.array(z.string().url().max(500)).max(10).optional(),
   allowAnyRedirectUri: z.boolean().optional(),
   corsOrigins: z.array(z.string().url().max(500)).max(10).optional(),
@@ -150,6 +152,8 @@ const revokeTokenSchema = z.object({
 const imgbbUploadSchema = z.object({
   imageBase64: z.string().min(16).max(15_000_000),
   name: z.string().max(120).optional(),
+  clientId: z.string().max(128).optional(),
+  appId: z.string().max(128).optional(),
 });
 
 const productImageSchema = z.object({
@@ -260,33 +264,30 @@ router.get('/oauth/userinfo', optionalApiKey, requireAuth, userInfoEndpoint);
 router.get('/analytics/usage', requireAuth, getUsageAnalytics);
 router.get('/audit-logs', requireAuth, getAuditLogs);
 
-// ImgBB Multi-Image Upload Proxy (Developer RBAC)
-router.get('/uploads/imgbb/status', requireAuth, requireDeveloperRole, getImgbbUploadStatus);
+// ImgBB Multi-Image Upload Proxy (Developer or App-Authorized Manager Gmail)
+router.get('/uploads/imgbb/status', requireAuth, getImgbbUploadStatus);
 router.post(
   '/uploads/imgbb',
   requireAuth,
-  requireDeveloperRole,
   validateBody(imgbbUploadSchema),
   uploadProductImageToImgbb
 );
 
-// Developer Products Service (Developer RBAC)
-router.get('/products', requireAuth, requireDeveloperRole, listProducts);
+// Developer & Authorized Manager Products Service
+router.get('/products', requireAuth, listProducts);
 router.post(
   '/products',
   requireAuth,
-  requireDeveloperRole,
   validateBody(createProductSchema),
   createProduct
 );
 router.patch(
   '/products/:id',
   requireAuth,
-  requireDeveloperRole,
   validateBody(updateProductSchema),
   updateProduct
 );
-router.delete('/products/:id', requireAuth, requireDeveloperRole, deleteProduct);
+router.delete('/products/:id', requireAuth, deleteProduct);
 
 // Public Storefront Catalog API (CORS-open read-only endpoints for external HTML sites)
 router.get('/public/products', listPublicCatalogProductsHandler);

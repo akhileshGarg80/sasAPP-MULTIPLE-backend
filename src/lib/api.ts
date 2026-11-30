@@ -92,6 +92,8 @@ export const platformApi = {
     name: string;
     description?: string;
     websiteUrl?: string;
+    managerPortalUrl?: string;
+    allowedManagerEmails?: string[];
     redirectUris?: string[];
     allowAnyRedirectUri?: boolean;
     authProviders?: { emailPassword: boolean; google: boolean };
@@ -107,6 +109,8 @@ export const platformApi = {
       name?: string;
       description?: string;
       websiteUrl?: string;
+      managerPortalUrl?: string;
+      allowedManagerEmails?: string[];
       redirectUris?: string[];
       allowAnyRedirectUri?: boolean;
       corsOrigins?: string[];
@@ -217,7 +221,7 @@ export const platformApi = {
   getImgbbStatus: () =>
     apiRequest<{ configured: boolean }>('/api/v1/uploads/imgbb/status'),
 
-  uploadToImgbb: (payload: { imageBase64: string; name?: string }) =>
+  uploadToImgbb: (payload: { imageBase64: string; name?: string; clientId?: string; appId?: string }) =>
     apiRequest<{
       image: ProductImage & { deleteUrl?: string; width?: number; height?: number; size?: number };
     }>('/api/v1/uploads/imgbb', {
