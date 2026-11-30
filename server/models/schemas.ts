@@ -132,6 +132,46 @@ const ApiUsageMetricSchema = new Schema(
   { timestamps: true }
 );
 
+const ProductSchema = new Schema(
+  {
+    productId: { type: String, required: true, unique: true, index: true },
+    appId: { type: String, required: true, index: true },
+    clientId: { type: String, required: true, index: true },
+    ownerUid: { type: String, required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    subtitle: { type: String, default: '', trim: true },
+    description: { type: String, default: '', trim: true },
+    category: { type: String, default: 'General', trim: true },
+    sku: { type: String, default: '', trim: true },
+    price: { type: Number, default: 0 },
+    currency: { type: String, default: 'INR', trim: true },
+    inStock: { type: Boolean, default: true },
+    specs: {
+      type: [
+        {
+          label: { type: String, required: true },
+          value: { type: String, required: true },
+        },
+      ],
+      default: [],
+    },
+    images: {
+      type: [
+        {
+          imageId: { type: String, required: true },
+          url: { type: String, required: true },
+          thumbUrl: { type: String, default: '' },
+          caption: { type: String, default: '' },
+          provider: { type: String, enum: ['imgbb', 'external'], default: 'imgbb' },
+        },
+      ],
+      default: [],
+    },
+    status: { type: String, enum: ['published', 'draft'], default: 'published' },
+  },
+  { timestamps: true }
+);
+
 export type UserProfileDoc = InferSchemaType<typeof UserProfileSchema>;
 export type ApplicationDoc = InferSchemaType<typeof ApplicationSchema>;
 export type ApiKeyDoc = InferSchemaType<typeof ApiKeySchema>;
@@ -140,6 +180,7 @@ export type RefreshTokenDoc = InferSchemaType<typeof RefreshTokenSchema>;
 export type SessionDoc = InferSchemaType<typeof SessionSchema>;
 export type AuditLogDoc = InferSchemaType<typeof AuditLogSchema>;
 export type ApiUsageMetricDoc = InferSchemaType<typeof ApiUsageMetricSchema>;
+export type ProductDoc = InferSchemaType<typeof ProductSchema>;
 
 export const UserProfileModel =
   mongoose.models.UserProfile || mongoose.model('UserProfile', UserProfileSchema);
@@ -157,3 +198,5 @@ export const AuditLogModel =
   mongoose.models.AuditLog || mongoose.model('AuditLog', AuditLogSchema);
 export const ApiUsageMetricModel =
   mongoose.models.ApiUsageMetric || mongoose.model('ApiUsageMetric', ApiUsageMetricSchema);
+export const ProductModel =
+  mongoose.models.Product || mongoose.model('Product', ProductSchema);

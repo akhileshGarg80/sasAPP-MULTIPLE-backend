@@ -15,6 +15,7 @@ export function buildOpenApiSpec(serverUrl: string) {
       { name: 'Users', description: 'Authenticated user profile, preferences, and active session controls' },
       { name: 'Applications', description: 'Developer OAuth client registration, redirect URI allowlists, and secret rotation' },
       { name: 'API Keys', description: 'Scoped developer API key generation and revocation' },
+      { name: 'Products & Gallery', description: 'Multi-image product management with ImgBB hosting and public storefront APIs' },
       { name: 'Analytics & Audit', description: 'API request telemetry and immutable security audit events' },
     ],
     components: {
@@ -335,6 +336,40 @@ export function buildOpenApiSpec(serverUrl: string) {
           security: [{ BearerAuth: [] }],
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { '200': { description: 'API key revoked' } },
+        },
+      },
+      '/api/v1/uploads/imgbb': {
+        post: {
+          tags: ['Products & Gallery'],
+          summary: 'Upload a base64 product image to ImgBB server-side',
+          security: [{ BearerAuth: [] }],
+          responses: { '201': { description: 'Image uploaded to ImgBB with public URL and thumbnail' } },
+        },
+      },
+      '/api/v1/products': {
+        get: {
+          tags: ['Products & Gallery'],
+          summary: 'List products and image galleries owned by developer',
+          security: [{ BearerAuth: [] }],
+          responses: { '200': { description: 'Developer products list' } },
+        },
+        post: {
+          tags: ['Products & Gallery'],
+          summary: 'Create a product with details, specs, and multiple ImgBB images',
+          security: [{ BearerAuth: [] }],
+          responses: { '201': { description: 'Created product' } },
+        },
+      },
+      '/api/v1/public/products': {
+        get: {
+          tags: ['Products & Gallery'],
+          summary: 'Fetch published products & multi-image galleries for external HTML websites (CORS enabled)',
+          parameters: [
+            { name: 'clientId', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'category', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'q', in: 'query', required: false, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Published products catalog with image galleries' } },
         },
       },
       '/api/v1/analytics/usage': {

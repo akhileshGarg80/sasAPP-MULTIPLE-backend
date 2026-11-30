@@ -3,7 +3,10 @@ import type {
   AuditLogRecord,
   DeveloperApiKey,
   DeveloperApplication,
+  DeveloperProduct,
   OAuthClientMetadata,
+  ProductImage,
+  ProductSpec,
   SessionRecord,
   UsageAnalytics,
   UserProfile,
@@ -210,4 +213,68 @@ export const platformApi = {
 
   getOpenApiSpec: () =>
     apiRequest<Record<string, any>>('/api/v1/openapi.json', { requireAuthToken: false }),
+
+  getImgbbStatus: () =>
+    apiRequest<{ configured: boolean }>('/api/v1/uploads/imgbb/status'),
+
+  uploadToImgbb: (payload: { imageBase64: string; name?: string }) =>
+    apiRequest<{
+      image: ProductImage & { deleteUrl?: string; width?: number; height?: number; size?: number };
+    }>('/api/v1/uploads/imgbb', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listProducts: (appId?: string) =>
+    apiRequest<{ products: DeveloperProduct[] }>(
+      appId ? `/api/v1/products?appId=${encodeURIComponent(appId)}` : '/api/v1/products'
+    ),
+
+  createProduct: (payload: {
+    appId: string;
+    title: string;
+    subtitle?: string;
+    description?: string;
+    category?: string;
+    sku?: string;
+    price?: number;
+    currency?: string;
+    inStock?: boolean;
+    specs?: ProductSpec[];
+    images?: Partial<ProductImage>[];
+    status?: 'published' | 'draft';
+  }) =>
+    apiRequest<{ product: DeveloperProduct }>('/api/v1/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateProduct: (
+    productId: string,
+    payload: {
+      title?: string;
+      subtitle?: string;
+      description?: string;
+      category?: string;
+      sku?: string;
+      price?: number;
+      currency?: string;
+      inStock?: boolean;
+      specs?: ProductSpec[];
+      images?: Partial<ProductImage>[];
+      status?: 'published' | 'draft';
+    }
+  ) =>
+    apiRequest<{ product: DeveloperProduct }>(
+      `/api/v1/products/${encodeURIComponent(productId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteProduct: (productId: string) =>
+    apiRequest<{ ok: boolean }>(`/api/v1/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+    }),
 };

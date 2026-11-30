@@ -10,6 +10,7 @@ import {
   ApplicationModel,
   AuditLogModel,
   OAuthCodeModel,
+  ProductModel,
   RefreshTokenModel,
   SessionModel,
   UserProfileModel,
@@ -133,6 +134,39 @@ export interface ApiUsageMetricRecord {
   createdAt: string;
 }
 
+export interface ProductImageRecord {
+  imageId: string;
+  url: string;
+  thumbUrl: string;
+  caption: string;
+  provider: 'imgbb' | 'external';
+}
+
+export interface ProductSpecRecord {
+  label: string;
+  value: string;
+}
+
+export interface ProductRecord {
+  productId: string;
+  appId: string;
+  clientId: string;
+  ownerUid: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  sku: string;
+  price: number;
+  currency: string;
+  inStock: boolean;
+  specs: ProductSpecRecord[];
+  images: ProductImageRecord[];
+  status: 'published' | 'draft';
+  createdAt: string;
+  updatedAt: string;
+}
+
 class PlatformDataStore {
   private useMongo = false;
   private users = new Map<string, UserProfileRecord>();
@@ -143,6 +177,7 @@ class PlatformDataStore {
   private sessions = new Map<string, SessionRecord>();
   private auditLogs: AuditLogRecord[] = [];
   private usageMetrics: ApiUsageMetricRecord[] = [];
+  private products = new Map<string, ProductRecord>();
 
   private snapshotPath = path.join(os.tmpdir(), 'vanguard-auth-store.json');
 
@@ -156,11 +191,13 @@ class PlatformDataStore {
         apiKeys?: ApiKeyRecord[];
         sessions?: SessionRecord[];
         auditLogs?: AuditLogRecord[];
+        products?: ProductRecord[];
       };
       raw.users?.forEach((u) => this.users.set(u.uid, u));
       raw.applications?.forEach((a) => this.applications.set(a.appId, a));
       raw.apiKeys?.forEach((k) => this.apiKeys.set(k.keyId, k));
       raw.sessions?.forEach((s) => this.sessions.set(s.sessionId, s));
+      raw.products?.forEach((p) => this.products.set(p.productId, p));
       if (Array.isArray(raw.auditLogs)) this.auditLogs = raw.auditLogs.slice(0, 500);
     } catch {
       // Ignore corrupt snapshot
@@ -175,6 +212,7 @@ class PlatformDataStore {
         applications: Array.from(this.applications.values()),
         apiKeys: Array.from(this.apiKeys.values()),
         sessions: Array.from(this.sessions.values()),
+        products: Array.from(this.products.values()),
         auditLogs: this.auditLogs.slice(0, 200),
       };
       fs.writeFileSync(this.snapshotPath, JSON.stringify(payload), 'utf8');
@@ -650,6 +688,65 @@ class PlatformDataStore {
       .slice(0, limit);
   }
 
+  // ---- Products ----
+  async saveProduct(product: ProductRecord): Promise<ProductRecord> {
+    if (this.useMongo) {
+      const doc = await ProductModel.findOneAndUpdate(
+        { productId: product.productId },
+        { $set: product },
+        { upsert: true, new: true, lean: true }
+      );
+      return this.normalizeProduct(doc);
+    }
+    this.products.set(product.productId, product);
+    this.saveLocalSnapshot();
+    return product;
+  }
+
+  async findProductById(productId: string): Promise<ProductRecord | null> {
+    if (this.useMongo) {
+      const doc = await ProductModel.findOne({ productId }).lean();
+      return doc ? this.normalizeProduct(doc) : null;
+    }
+    return this.products.get(productId) || null;
+  }
+
+  async listProductsByOwner(ownerUid: string, appId?: string): Promise<ProductRecord[]> {
+    if (this.useMongo) {
+      const query: Record<string, unknown> = { ownerUid };
+      if (appId) query.appId = appId;
+      const docs = await ProductModel.find(query).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeProduct(d));
+    }
+    return Array.from(this.products.values())
+      .filter((p) => p.ownerUid === ownerUid && (!appId || p.appId === appId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listPublishedProducts(clientId?: string): Promise<ProductRecord[]> {
+    if (this.useMongo) {
+      const query: Record<string, unknown> = { status: 'published' };
+      if (clientId) query.clientId = clientId;
+      const docs = await ProductModel.find(query).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => this.normalizeProduct(d));
+    }
+    return Array.from(this.products.values())
+      .filter((p) => p.status === 'published' && (!clientId || p.clientId === clientId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async deleteProduct(productId: string, ownerUid: string): Promise<boolean> {
+    if (this.useMongo) {
+      const res = await ProductModel.deleteOne({ productId, ownerUid });
+      return res.deletedCount > 0;
+    }
+    const existing = this.products.get(productId);
+    if (!existing || existing.ownerUid !== ownerUid) return false;
+    this.products.delete(productId);
+    this.saveLocalSnapshot();
+    return true;
+  }
+
   // ---- Normalizers ----
   private normalizeUser(doc: any): UserProfileRecord {
     return {
@@ -724,6 +821,41 @@ class PlatformDataStore {
       lastSeenAt: doc.lastSeenAt ? new Date(doc.lastSeenAt).toISOString() : new Date().toISOString(),
       expiresAt: doc.expiresAt ? new Date(doc.expiresAt).toISOString() : new Date().toISOString(),
       createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  private normalizeProduct(doc: any): ProductRecord {
+    return {
+      productId: String(doc.productId),
+      appId: String(doc.appId),
+      clientId: String(doc.clientId),
+      ownerUid: String(doc.ownerUid),
+      title: String(doc.title),
+      subtitle: String(doc.subtitle || ''),
+      description: String(doc.description || ''),
+      category: String(doc.category || 'General'),
+      sku: String(doc.sku || ''),
+      price: Number(doc.price || 0),
+      currency: String(doc.currency || 'INR'),
+      inStock: Boolean(doc.inStock ?? true),
+      specs: Array.isArray(doc.specs)
+        ? doc.specs.map((s: any) => ({
+            label: String(s.label || ''),
+            value: String(s.value || ''),
+          }))
+        : [],
+      images: Array.isArray(doc.images)
+        ? doc.images.map((img: any) => ({
+            imageId: String(img.imageId || ''),
+            url: String(img.url || ''),
+            thumbUrl: String(img.thumbUrl || ''),
+            caption: String(img.caption || ''),
+            provider: (img.provider === 'external' ? 'external' : 'imgbb') as 'imgbb' | 'external',
+          }))
+        : [],
+      status: (doc.status === 'draft' ? 'draft' : 'published') as 'published' | 'draft',
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString(),
     };
   }
 }

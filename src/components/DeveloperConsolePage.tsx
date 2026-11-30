@@ -6,9 +6,11 @@ import type {
   AuditLogRecord,
   DeveloperApiKey,
   DeveloperApplication,
+  DeveloperProduct,
   UsageAnalytics,
   UserProfile,
 } from '../types/platform.ts';
+import { ProductsManagerSection } from './ProductsManagerSection.tsx';
 import type { NavTab } from './TopNav.tsx';
 
 interface DeveloperConsolePageProps {
@@ -17,7 +19,7 @@ interface DeveloperConsolePageProps {
   onLaunchPlaygroundWithClient: (clientId: string) => void;
 }
 
-type ConsoleSection = 'applications' | 'api-keys' | 'analytics';
+type ConsoleSection = 'applications' | 'products' | 'api-keys' | 'analytics';
 
 export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
   user,
@@ -26,6 +28,7 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
 }) => {
   const [section, setSection] = useState<ConsoleSection>('applications');
   const [apps, setApps] = useState<DeveloperApplication[]>([]);
+  const [products, setProducts] = useState<DeveloperProduct[]>([]);
   const [apiKeys, setApiKeys] = useState<DeveloperApiKey[]>([]);
   const [analytics, setAnalytics] = useState<UsageAnalytics | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
@@ -73,13 +76,15 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [appsRes, keysRes, usageRes, logsRes] = await Promise.all([
+      const [appsRes, productsRes, keysRes, usageRes, logsRes] = await Promise.all([
         platformApi.listApplications(),
+        platformApi.listProducts(),
         platformApi.listApiKeys(),
         platformApi.getUsageAnalytics(),
         platformApi.getAuditLogs(50),
       ]);
       setApps(appsRes.applications);
+      setProducts(productsRes.products);
       setApiKeys(keysRes.apiKeys);
       setAnalytics(usageRes);
       setAuditLogs(logsRes.logs);
@@ -360,6 +365,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
             }`}
           >
             Applications ({apps.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('products')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              section === 'products'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Products &amp; Gallery ({products.length})
           </button>
           <button
             type="button"
@@ -862,6 +878,17 @@ export const DeveloperConsolePage: React.FC<DeveloperConsolePageProps> = ({
             </div>
           )}
         </section>
+      )}
+
+      {/* SECTION: PRODUCTS & GALLERY */}
+      {section === 'products' && (
+        <ProductsManagerSection
+          apps={apps}
+          products={products}
+          onRefresh={loadConsoleData}
+          defaultApiServer={defaultDemoServer}
+          publicRenderUrl={PUBLIC_RENDER_URL}
+        />
       )}
 
       {/* SECTION: API KEYS */}

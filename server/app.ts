@@ -60,6 +60,7 @@ export function createApp() {
   // Global security & telemetry layers
   app.use(securityHeadersMiddleware);
   app.use(createCorsMiddleware());
+  app.use('/api/v1/uploads/imgbb', express.json({ limit: '12mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(sanitizeNoSqlPayload);

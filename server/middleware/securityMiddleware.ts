@@ -54,7 +54,9 @@ export function createCorsMiddleware() {
       const reqPath = expressReq.path || (expressReq.url || '').split('?')[0];
       if (
         (originUrl.protocol === 'https:' || originUrl.protocol === 'http:') &&
-        (PUBLIC_OAUTH_CORS_PATHS.has(reqPath) || reqPath.startsWith('/api/v1/oauth/client/'))
+        (PUBLIC_OAUTH_CORS_PATHS.has(reqPath) ||
+          reqPath.startsWith('/api/v1/oauth/client/') ||
+          reqPath.startsWith('/api/v1/public/'))
       ) {
         callback(null, {
           origin: true,

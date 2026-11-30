@@ -112,3 +112,36 @@ export interface OAuthClientMetadata {
     google: boolean;
   };
 }
+
+export interface ProductImage {
+  imageId: string;
+  url: string;
+  thumbUrl: string;
+  caption: string;
+  provider: 'imgbb' | 'external';
+}
+
+export interface ProductSpec {
+  label: string;
+  value: string;
+}
+
+export interface DeveloperProduct {
+  productId: string;
+  appId: string;
+  clientId: string;
+  ownerUid: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  sku: string;
+  price: number;
+  currency: string;
+  inStock: boolean;
+  specs: ProductSpec[];
+  images: ProductImage[];
+  status: 'published' | 'draft';
+  createdAt: string;
+  updatedAt: string;
+}

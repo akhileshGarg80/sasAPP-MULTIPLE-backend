@@ -47,4 +47,5 @@ export const env = {
     .filter(Boolean),
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
+  imgbbApiKey: (process.env.IMGBB_API_KEY || '').trim(),
 };

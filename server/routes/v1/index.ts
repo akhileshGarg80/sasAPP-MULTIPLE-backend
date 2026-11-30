@@ -29,6 +29,16 @@ import {
   userInfoEndpoint,
 } from '../../controllers/oauthController.ts';
 import {
+  createProduct,
+  deleteProduct,
+  getImgbbUploadStatus,
+  getPublicCatalogProductHandler,
+  listProducts,
+  listPublicCatalogProductsHandler,
+  updateProduct,
+  uploadProductImageToImgbb,
+} from '../../controllers/productController.ts';
+import {
   getCurrentUser,
   listUserSessions,
   revokeUserSession,
@@ -137,6 +147,41 @@ const revokeTokenSchema = z.object({
   token: z.string().min(8).max(512),
 });
 
+const imgbbUploadSchema = z.object({
+  imageBase64: z.string().min(16).max(15_000_000),
+  name: z.string().max(120).optional(),
+});
+
+const productImageSchema = z.object({
+  imageId: z.string().max(120).optional(),
+  url: z.string().url().max(1000),
+  thumbUrl: z.string().url().max(1000).optional().or(z.literal('')),
+  caption: z.string().max(160).optional(),
+  provider: z.enum(['imgbb', 'external']).optional(),
+});
+
+const productSpecSchema = z.object({
+  label: z.string().min(1).max(80),
+  value: z.string().min(1).max(240),
+});
+
+const createProductSchema = z.object({
+  appId: z.string().min(4).max(128),
+  title: z.string().min(1).max(140),
+  subtitle: z.string().max(200).optional(),
+  description: z.string().max(4000).optional(),
+  category: z.string().max(80).optional(),
+  sku: z.string().max(64).optional(),
+  price: z.number().min(0).max(100_000_000).optional(),
+  currency: z.string().min(1).max(6).optional(),
+  inStock: z.boolean().optional(),
+  specs: z.array(productSpecSchema).max(30).optional(),
+  images: z.array(productImageSchema).max(25).optional(),
+  status: z.enum(['published', 'draft']).optional(),
+});
+
+const updateProductSchema = createProductSchema.omit({ appId: true }).partial();
+
 // Health & OpenAPI Spec
 router.get('/health', (_req, res) => {
   res.json({
@@ -213,5 +258,37 @@ router.get('/oauth/userinfo', optionalApiKey, requireAuth, userInfoEndpoint);
 // Analytics & Audit Service
 router.get('/analytics/usage', requireAuth, getUsageAnalytics);
 router.get('/audit-logs', requireAuth, getAuditLogs);
+
+// ImgBB Multi-Image Upload Proxy (Developer RBAC)
+router.get('/uploads/imgbb/status', requireAuth, requireDeveloperRole, getImgbbUploadStatus);
+router.post(
+  '/uploads/imgbb',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(imgbbUploadSchema),
+  uploadProductImageToImgbb
+);
+
+// Developer Products Service (Developer RBAC)
+router.get('/products', requireAuth, requireDeveloperRole, listProducts);
+router.post(
+  '/products',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(createProductSchema),
+  createProduct
+);
+router.patch(
+  '/products/:id',
+  requireAuth,
+  requireDeveloperRole,
+  validateBody(updateProductSchema),
+  updateProduct
+);
+router.delete('/products/:id', requireAuth, requireDeveloperRole, deleteProduct);
+
+// Public Storefront Catalog API (CORS-open read-only endpoints for external HTML sites)
+router.get('/public/products', listPublicCatalogProductsHandler);
+router.get('/public/products/:id', getPublicCatalogProductHandler);
 
 export default router;
