@@ -1651,10 +1651,18 @@ export function buildPublicOsmViewerHtmlDemo(
     const CLIENT_ID = '${clientId}';
 
     const map = L.map('map').setView([20.5937, 78.9629], 5);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const osmTiles = L.tileLayer(API_SERVER + '/api/v1/public/maps/tiles/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    });
+    let osmFallbackSet = false;
+    osmTiles.on('tileerror', function () {
+      if (!osmFallbackSet) {
+        osmFallbackSet = true;
+        osmTiles.setUrl('https://tile.openstreetmap.de/{z}/{x}/{y}.png');
+      }
+    });
+    osmTiles.addTo(map);
 
     const markersLayer = L.layerGroup().addTo(map);
     let allLocations = [];
@@ -1914,10 +1922,18 @@ export function buildSmartOsmCollectorHtmlDemo(
     let bearerToken = '';
 
     const map = L.map('map').setView([28.6139, 77.2090], 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const osmTiles = L.tileLayer(API_SERVER + '/api/v1/public/maps/tiles/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    });
+    let osmFallbackSet = false;
+    osmTiles.on('tileerror', function () {
+      if (!osmFallbackSet) {
+        osmFallbackSet = true;
+        osmTiles.setUrl('https://tile.openstreetmap.de/{z}/{x}/{y}.png');
+      }
+    });
+    osmTiles.addTo(map);
     const layer = L.layerGroup().addTo(map);
 
     map.on('click', function (e) {

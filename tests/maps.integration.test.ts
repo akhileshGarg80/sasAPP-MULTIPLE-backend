@@ -234,5 +234,11 @@ describe('OpenStreetMap & Conditional localStorage-First Geo API Tests', () => {
     );
     expect(alphaFeature.geometry.type).toBe('Point');
     expect(alphaFeature.geometry.coordinates).toEqual([77.209, 28.6139]);
+
+    const invalidTileRes = await request(app).get('/api/v1/public/maps/tiles/25/0/0.png');
+    expect(invalidTileRes.status).toBe(400);
+
+    const outOfBoundsTileRes = await request(app).get('/api/v1/public/maps/tiles/2/9/0.png');
+    expect(outOfBoundsTileRes.status).toBe(400);
   });
 });

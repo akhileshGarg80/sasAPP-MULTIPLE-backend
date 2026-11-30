@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import swaggerUi from 'swagger-ui-express';
 import { firebaseConfig } from './config/env.ts';
 import { jwksEndpoint, openIdDiscovery } from './controllers/oauthController.ts';
+import { proxyOsmTileHandler } from './controllers/mapController.ts';
 import {
   servePublishedSiteBySlug,
   subdomainSiteMiddleware,
@@ -64,6 +65,7 @@ export function createApp() {
   // Global security & telemetry layers
   app.use(securityHeadersMiddleware);
   app.use(createCorsMiddleware());
+  app.get('/api/v1/public/maps/tiles/:z/:x/:y', proxyOsmTileHandler);
   app.use('/api/v1/uploads/imgbb', express.json({ limit: '12mb' }));
   app.use('/api/v1/sites', express.json({ limit: '1500kb' }));
   app.use('/api/v1/maps', express.json({ limit: '2mb' }));

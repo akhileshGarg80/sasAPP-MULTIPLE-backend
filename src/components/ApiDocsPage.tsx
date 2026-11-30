@@ -502,10 +502,10 @@ const API_BASE = '${cleanBase}';
 const CLIENT_ID = '${activeClientId}';
 
 const map = L.map('map').setView([20.5937, 78.9629], 5);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+L.tileLayer('${cleanBase}/api/v1/public/maps/tiles/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; OpenStreetMap contributors'
-}).addTo(map);
+}).addTo(map); // 100% Free OpenStreetMap (No Map API Key Needed)
 
 // Fetch either JSON list or GeoJSON FeatureCollection
 const res = await fetch(\`\${API_BASE}/api/v1/public/maps/geojson?clientId=\${encodeURIComponent(CLIENT_ID)}\`);

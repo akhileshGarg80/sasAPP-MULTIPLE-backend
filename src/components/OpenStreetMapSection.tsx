@@ -238,10 +238,18 @@ export const OpenStreetMapSection: React.FC<OpenStreetMapSectionProps> = ({
       zoom: 5,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const osmTileLayer = L.tileLayer('/api/v1/public/maps/tiles/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    });
+    let switchedFallback = false;
+    osmTileLayer.on('tileerror', () => {
+      if (!switchedFallback) {
+        switchedFallback = true;
+        osmTileLayer.setUrl('https://tile.openstreetmap.de/{z}/{x}/{y}.png');
+      }
+    });
+    osmTileLayer.addTo(map);
 
     const markersLayer = L.layerGroup().addTo(map);
 
@@ -323,16 +331,38 @@ export const OpenStreetMapSection: React.FC<OpenStreetMapSectionProps> = ({
     if (!placeQuery.trim()) return;
     setSearchingPlace(true);
     setError(null);
+    const query = placeQuery.trim();
     try {
+      const photonRes = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5`
+      );
+      if (photonRes.ok) {
+        const photonJson = await photonRes.json();
+        const features = Array.isArray(photonJson?.features) ? photonJson.features : [];
+        if (features.length > 0) {
+          setPlaceResults(
+            features.map((f: any) => {
+              const p = f.properties || {};
+              const labelParts = [p.name, p.city || p.town || p.county, p.state, p.country].filter(Boolean);
+              const coords = f.geometry?.coordinates || [0, 0];
+              return {
+                display_name: labelParts.join(', ') || query,
+                lat: String(coords[1]),
+                lon: String(coords[0]),
+              };
+            })
+          );
+          return;
+        }
+      }
+
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(
-          placeQuery.trim()
-        )}`
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`
       );
       const data = await res.json();
       setPlaceResults(Array.isArray(data) ? data : []);
     } catch {
-      setError('OpenStreetMap Nominatim lookup failed. You can click directly on the map instead.');
+      setError('OpenStreetMap place search failed. You can click directly on the map instead.');
     } finally {
       setSearchingPlace(false);
     }

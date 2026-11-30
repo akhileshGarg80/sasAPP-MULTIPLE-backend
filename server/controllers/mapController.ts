@@ -277,3 +277,83 @@ export async function getPublicMapLocationByIdHandler(req: Request, res: Respons
     });
   }
 }
+
+const osmTileCache = new Map<string, { buf: Buffer; expiresAt: number }>();
+const OSM_TILE_CACHE_MAX = 400;
+const OSM_TILE_TTL_MS = 24 * 60 * 60 * 1000;
+
+export async function proxyOsmTileHandler(req: Request, res: Response): Promise<void> {
+  const z = Number(req.params.z);
+  const x = Number(req.params.x);
+  const rawY = String(req.params.y || '').replace(/\.png$/i, '');
+  const y = Number(rawY);
+
+  if (
+    !Number.isInteger(z) ||
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    z < 0 ||
+    z > 19
+  ) {
+    res.status(400).json({ error: 'Invalid OpenStreetMap tile zoom or coordinates.' });
+    return;
+  }
+
+  const maxIndex = 1 << z;
+  if (x < 0 || x >= maxIndex || y < 0 || y >= maxIndex) {
+    res.status(400).json({ error: 'OpenStreetMap tile index out of bounds for zoom level.' });
+    return;
+  }
+
+  const cacheKey = `${z}/${x}/${y}`;
+  const cached = osmTileCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(cached.buf);
+    return;
+  }
+
+  const upstreams = [
+    `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+    `https://tile.openstreetmap.de/${z}/${x}/${y}.png`,
+  ];
+
+  for (const upstreamUrl of upstreams) {
+    try {
+      const upstream = await fetch(upstreamUrl, {
+        headers: {
+          'User-Agent': 'VanguardAuth-OpenStreetMap-Platform/1.0 (+https://sasapp-multiple-backend.onrender.com)',
+          Accept: 'image/png,image/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!upstream.ok) continue;
+
+      const contentType = upstream.headers.get('content-type') || '';
+      if (!contentType.includes('image/')) continue;
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length === 0) continue;
+
+      if (osmTileCache.size >= OSM_TILE_CACHE_MAX) {
+        const oldestKey = osmTileCache.keys().next().value;
+        if (oldestKey) osmTileCache.delete(oldestKey);
+      }
+      osmTileCache.set(cacheKey, { buf, expiresAt: Date.now() + OSM_TILE_TTL_MS });
+
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.send(buf);
+      return;
+    } catch {
+      // Try next free OpenStreetMap mirror
+    }
+  }
+
+  res.status(502).json({ error: 'Unable to fetch OpenStreetMap tile.' });
+}
+
