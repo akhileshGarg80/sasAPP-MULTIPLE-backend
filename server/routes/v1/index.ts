@@ -166,7 +166,8 @@ const productSpecSchema = z.object({
 });
 
 const createProductSchema = z.object({
-  appId: z.string().min(4).max(128),
+  appId: z.string().min(4).max(128).optional(),
+  clientId: z.string().min(4).max(128).optional(),
   title: z.string().min(1).max(140),
   subtitle: z.string().max(200).optional(),
   description: z.string().max(4000).optional(),
@@ -180,7 +181,7 @@ const createProductSchema = z.object({
   status: z.enum(['published', 'draft']).optional(),
 });
 
-const updateProductSchema = createProductSchema.omit({ appId: true }).partial();
+const updateProductSchema = createProductSchema.omit({ appId: true, clientId: true }).partial();
 
 // Health & OpenAPI Spec
 router.get('/health', (_req, res) => {

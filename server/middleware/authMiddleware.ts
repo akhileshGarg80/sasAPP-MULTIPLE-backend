@@ -7,6 +7,7 @@ import { verifyOidcAccessToken } from '../services/oidcTokenService.ts';
 export interface AuthenticatedRequest extends Request {
   authUser?: UserProfileRecord;
   authTokenType?: 'firebase' | 'oidc';
+  oidcClientId?: string;
   apiKeyRecord?: ApiKeyRecord;
   apiKeyAppId?: string;
 }
@@ -77,6 +78,7 @@ export async function requireAuth(
       }
       req.authUser = profile;
       req.authTokenType = 'oidc';
+      req.oidcClientId = typeof payload.client_id === 'string' ? payload.client_id : undefined;
       next();
       return;
     }

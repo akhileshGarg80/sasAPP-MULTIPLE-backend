@@ -91,4 +91,118 @@ describe('Products, Multi-Image Gallery & Public Storefront API Tests', () => {
     );
     expect(revokedRes.status).toBe(403);
   });
+
+  it('allows external deployed site with OIDC PKCE access_token to create, list, and delete products with auto-CORS', async () => {
+    const ownerUid = 'dev_external_store_02';
+    const now = new Date().toISOString();
+    await dataStore.upsertUser({
+      uid: ownerUid,
+      email: 'seller@example.com',
+      displayName: 'External Seller',
+      photoURL: '',
+      role: 'developer',
+      emailVerified: true,
+      preferences: { theme: 'light', securityAlerts: true, mfaEnforced: false },
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const devApp = await createDeveloperApplication({
+      ownerUid,
+      name: 'External Storefront App',
+      allowAnyRedirectUri: true,
+    });
+
+    const appRecord = await dataStore.findApplicationById(devApp.application.appId);
+    const ownerProfile = await dataStore.findUserByUid(ownerUid);
+    expect(appRecord).toBeTruthy();
+    expect(ownerProfile).toBeTruthy();
+
+    const { createAuthorizationCode } = await import('../server/services/oidcTokenService.ts');
+    const crypto = await import('node:crypto');
+    const codeVerifier = crypto.randomBytes(32).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    const externalRedirect = 'https://external-seller.vercel.app/';
+
+    const code = await createAuthorizationCode({
+      app: appRecord!,
+      user: ownerProfile!,
+      redirectUri: externalRedirect,
+      scope: 'openid profile email',
+      state: 'state_ext_123',
+      codeChallenge,
+      codeChallengeMethod: 'S256',
+    });
+
+    const tokenRes = await request(app)
+      .post('/api/v1/oauth/token')
+      .set('Origin', 'https://external-seller.vercel.app')
+      .send({
+        grant_type: 'authorization_code',
+        code,
+        client_id: devApp.application.clientId,
+        redirect_uri: externalRedirect,
+        code_verifier: codeVerifier,
+      });
+
+    expect(tokenRes.status).toBe(200);
+    expect(tokenRes.body.access_token).toBeTruthy();
+    const accessToken = tokenRes.body.access_token as string;
+
+    // Preflight CORS check for authenticated product creation from external origin
+    const corsPreflight = await request(app)
+      .options('/api/v1/products')
+      .set('Origin', 'https://external-seller.vercel.app')
+      .set('Access-Control-Request-Method', 'POST');
+
+    expect(corsPreflight.status).toBe(204);
+    expect(corsPreflight.headers['access-control-allow-origin']).toBe('https://external-seller.vercel.app');
+
+    // Create product from external HTML using Bearer OIDC access_token (client_id inferred automatically)
+    const createRes = await request(app)
+      .post('/api/v1/products')
+      .set('Origin', 'https://external-seller.vercel.app')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        title: 'External Added Leather Backpack',
+        subtitle: 'Full-grain travel backpack',
+        category: 'Bags',
+        price: 2999,
+        currency: 'INR',
+        inStock: true,
+        specs: [{ label: 'Material', value: 'Full-grain leather' }],
+        images: [
+          { url: 'https://i.ibb.co/ext1/bag-front.jpg', caption: 'Front', provider: 'imgbb' },
+          { url: 'https://i.ibb.co/ext2/bag-inside.jpg', caption: 'Inside', provider: 'imgbb' },
+        ],
+      });
+
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.product.clientId).toBe(devApp.application.clientId);
+    expect(createRes.body.product.images).toHaveLength(2);
+
+    const productId = createRes.body.product.productId as string;
+
+    // List owned products filtered by clientId
+    const listOwnedRes = await request(app)
+      .get(`/api/v1/products?clientId=${encodeURIComponent(devApp.application.clientId)}`)
+      .set('Origin', 'https://external-seller.vercel.app')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(listOwnedRes.status).toBe(200);
+    expect(listOwnedRes.body.products).toHaveLength(1);
+    expect(listOwnedRes.body.products[0].productId).toBe(productId);
+
+    // Delete product from external site
+    const delRes = await request(app)
+      .delete(`/api/v1/products/${productId}`)
+      .set('Origin', 'https://external-seller.vercel.app')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.ok).toBe(true);
+  });
 });

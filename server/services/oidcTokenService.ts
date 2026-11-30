@@ -131,6 +131,19 @@ export async function createAuthorizationCode(params: {
     throw Object.assign(new Error('Application credentials have been revoked.'), { statusCode: 403 });
   }
 
+  if (params.app.allowAnyRedirectUri && params.app.ownerUid !== 'platform_system') {
+    try {
+      const origin = new URL(params.redirectUri).origin;
+      if (origin && !params.app.corsOrigins.includes(origin)) {
+        params.app.corsOrigins = [...params.app.corsOrigins, origin];
+        params.app.updatedAt = new Date().toISOString();
+        await dataStore.saveApplication(params.app);
+      }
+    } catch {
+      // Ignore malformed origin
+    }
+  }
+
   const code = `vg_code_${crypto.randomBytes(24).toString('base64url')}`;
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
@@ -321,6 +334,7 @@ async function issueTokenBundle(params: {
     email: params.user.email,
     email_verified: params.user.emailVerified,
     name: params.user.displayName,
+    picture: params.user.photoURL || '',
     role: params.user.role,
     azp: params.app.clientId,
   };

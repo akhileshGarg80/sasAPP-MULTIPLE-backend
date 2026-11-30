@@ -55,7 +55,11 @@ export async function listProducts(req: AuthenticatedRequest, res: Response): Pr
     return;
   }
   const appId = typeof req.query.appId === 'string' ? req.query.appId.trim() : undefined;
-  const products = await dataStore.listProductsByOwner(req.authUser.uid, appId || undefined);
+  const clientId = typeof req.query.clientId === 'string' ? req.query.clientId.trim() : undefined;
+  let products = await dataStore.listProductsByOwner(req.authUser.uid, appId || undefined);
+  if (clientId) {
+    products = products.filter((p) => p.clientId === clientId);
+  }
   res.json({
     products: products.map(sanitizeProductForDeveloper),
   });
@@ -70,6 +74,7 @@ export async function createProduct(req: AuthenticatedRequest, res: Response): P
     const product = await createDeveloperProduct({
       ownerUid: req.authUser.uid,
       ...req.body,
+      clientId: req.body.clientId || req.oidcClientId,
     });
     await recordAuditEvent({
       actorUid: req.authUser.uid,

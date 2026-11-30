@@ -169,7 +169,8 @@ function normalizeSpecs(specs: Array<{ label: string; value: string }> = []): Pr
 
 export async function createDeveloperProduct(input: {
   ownerUid: string;
-  appId: string;
+  appId?: string;
+  clientId?: string;
   title: string;
   subtitle?: string;
   description?: string;
@@ -188,8 +189,11 @@ export async function createDeveloperProduct(input: {
   }>;
   status?: 'published' | 'draft';
 }) {
-  const app = await dataStore.findApplicationById(input.appId);
-  if (!app) throw Object.assign(new Error('Application not found.'), { statusCode: 404 });
+  let app = input.appId ? await dataStore.findApplicationById(input.appId) : null;
+  if (!app && input.clientId) {
+    app = await dataStore.findApplicationByClientId(input.clientId);
+  }
+  if (!app) throw Object.assign(new Error('Application not found for the provided appId or clientId.'), { statusCode: 404 });
   if (app.ownerUid !== input.ownerUid && app.ownerUid !== 'platform_system') {
     throw Object.assign(new Error('You do not own this application.'), { statusCode: 403 });
   }

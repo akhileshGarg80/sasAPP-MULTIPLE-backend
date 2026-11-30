@@ -327,7 +327,7 @@ export const ProductsManagerSection: React.FC<ProductsManagerSectionProps> = ({
                 Standalone Product Catalog &amp; Multi-Image Gallery HTML
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Deploy this single HTML file anywhere (Vercel, Netlify, localhost). It fetches live products &amp; ImgBB galleries via API and includes built-in VanguardAuth login.
+                Deploy this single HTML file anywhere (Vercel, Netlify, localhost). Visitors browse products &amp; ImgBB galleries, while signed-in owners can add, edit, delete products, and upload multiple images to ImgBB right from that external site.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
